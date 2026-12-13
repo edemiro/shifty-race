@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
 import { createAnimal } from 'procedural-animals';
+import { dressCharacter, PAT_TIME } from './cosmetics.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
 import * as G from './state.js';
@@ -48,6 +49,8 @@ class Actor {
 
 // ------------------------------------------------------------------ static prop merging
 const WIND = { time: null };
+// standing height (m) of each species' adult, used to size pets against the chibi heroes
+const SPECIES_H = { bear: 1.2, blackbear: 1.0, lion: 1.15, wolf: 0.85, cheetah: 0.9, boar: 0.85, fox: 0.5, dog: 0.7, cat: 0.33 };
 // colour grade in linear HDR, before tone mapping: saturation, contrast, warm tint, soft vignette
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, sat: { value: 1.14 }, con: { value: 1.07 }, tint: { value: new THREE.Color(1.02, 1.0, 0.97) }, vig: { value: 0.28 } },
@@ -593,12 +596,7 @@ export class World {
     const skin = SKINS.find((s) => s.id === h.skin);
     const wingDef = WINGS.find((x) => x.id === h.wing && x.id !== 'none');
     const stage = G.evolutionStage();
-    for (const m of obj.userData.meshes) {
-      if (m.material.userData.face || !m.material.isMeshStandardMaterial) continue;
-      if (skin && skin.tint) m.material.color.set(skin.tint);
-      if (skin && skin.glow) { m.material.emissive = new THREE.Color(skin.glow); m.material.emissiveIntensity = 0.12; }
-    }
-    for (const m of obj.userData.meshes) addRim(m.material, skin && skin.glow ? skin.glow : '#fff1d0', skin && skin.glow ? 0.55 : 0.32);
+    dressCharacter(obj, skin && skin.id !== 'default' ? skin : null);
     // evolution adornments
     const adorn = new THREE.Group();
     obj.add(adorn);
@@ -749,6 +747,7 @@ export class World {
   // ---------------------------------------------------------------- animals (procedural-animals)
   // Each animal lives in its own scaled group (the library wants an identity transform on its object),
   // so a 1.5× bear is simply a bear in a 1.5× space. Positions are converted to that space.
+  beastScale(spec, target) { return (target / (SPECIES_H[spec.variant === 'black' && spec.species === 'bear' ? 'blackbear' : spec.species] || 0.8)) * (spec.scale || 1); }
   async spawnBeast(spec, scale, pos, quality = 'medium') {
     const group = new THREE.Group(); group.scale.setScalar(scale);
     const a = await createAnimal(spec.species, { seed: spec.seed || 1, variant: spec.variant, age: 'adult', quality, position: pos.clone().divideScalar(scale), heading: 0, ground: () => 0 });
@@ -792,7 +791,7 @@ export class World {
     const h = this.hero;
     const pos = this.grab ? this.grab.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(-1.5, 0, 1.2));
     let b;
-    try { b = await this.spawnBeast(def, def.id === 'golden' ? 1.15 : 1.35, pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
+    try { b = await this.spawnBeast(def, this.beastScale(def, 0.72), pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
     if (token !== this.grabToken) { b.a.dispose(); return; }
     this.removeGrab();
     this.scene.add(b.group);
@@ -823,7 +822,7 @@ export class World {
     if (!ap) { this.removePet(); return; }
     const h = this.hero;
     const stage = G.petStage(ap.data.lvl);
-    const scale = (1.15 + 0.55 * stage.scale) * (ap.def.scale || 1);
+    const scale = this.beastScale(ap.def, 1.2 * stage.scale);
     const pos = this.pet ? this.pet.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(1.5, 0, 1.5));
     let b;
     try { b = await this.spawnBeast(ap.def, scale, pos, 'medium'); } catch (e) { console.warn('pet', e); return; }
@@ -1034,7 +1033,7 @@ export class World {
     const lvBefore = S.level;
     G.addExp(exp);
     S.gold += gold;
-    G.addPetExp(exp * 0.45 + 0.5);
+    G.addPetExp(exp);
     S.stats.kills++; G.dailyAdd('kills');
     if (mob.kind === 'elite') { S.stats.elites++; G.dailyAdd('elites'); }
     const loot = [];
@@ -1630,6 +1629,7 @@ export class World {
     this.updateCamera(dt);
     this.runQueue();
     this.timeU.value = this.t;
+    PAT_TIME.value = performance.now() / 1000;
     this.sky.material.uniforms.uTime.value = this.t;
     if (this.fires) for (const f of this.fires) f.userData.tick();
     this.vfx.update(dt);

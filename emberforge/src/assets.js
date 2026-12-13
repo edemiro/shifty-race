@@ -301,6 +301,6 @@ export function addRim(m, color, strength) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimS;')
       .replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n  outgoingLight += rimColor * rimF * rimS;\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'rim';
+  m.customProgramCacheKey = () => 'rim' + (m.userData.pat || '');
   m.needsUpdate = true;
 }

@@ -5,6 +5,7 @@ import { GRAB_PETS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed, WINGS, SPECIALS, BOOSTS, UNIQUES, PLAYER_NAMES } from './data.js';
 import { wingTexture, HALF } from './world.js';
 import { SVG } from './svg.js';
+import { Showcase } from './cosmetics.js';
 import { ICON, gearIcon, rarityBg, skillIcon, skillIconRound, eggIcon, charmIcon, requestPortraits, onPortrait } from './icons.js';
 import { sfx, setMusic, setSfx, playMusic } from './audio.js';
 
@@ -124,6 +125,7 @@ export class UI {
     bigmap() { this.bigMap(); sfx('click'); },
     mapWalk(arg) { const [x, z] = arg.split(',').map(Number); this.closeModal(); this.world.walkTo(x, z); },
     mapTp(arg) { const [x, z] = arg.split(',').map(Number); const c = this.tpCost(); const S = G.st(); if (S.gold < c) { this.toast(t('notEnough'), 'bad'); return; } S.gold -= c; G.save(); this.closeModal(); this.world.teleport(x, z); this.refreshWallet(); },
+    shopSel(arg) { const [kind, id] = arg.split('~'); this.updateStage(kind, id); sfx('click'); },
     buyOk(arg) { const [kind, id] = arg.split('~'); this.doBuy(kind, id); },
     shopBuyRaw(arg) {
       const [kind, id] = arg.split('~');
@@ -169,7 +171,19 @@ export class UI {
     resetSkills() { G.resetSkills(); this.renderSkillbar(); this.refreshTab(); },
     switchHero(id) { this.confirmModal(`${t('switchHero')}: ${HEROES[id].name}?`, t('switchNote'), () => { G.switchHero(id); this.world.buildHero(); this.renderHUD(); this.renderSkillbar(); this.refreshTab(); }); },
     skin(id) { if (G.buySkin(id)) { this.world.buildHero(); this.refreshTab(); this.refreshWallet(); sfx('rare'); } else this.toast(t('notEnough'), 'bad'); },
-    hatch(id) { const p = G.hatch(id); if (p) { sfx('hatch'); this.world.buildPet(); this.hatchModal(p); this.refreshTab(); this.refreshWallet(); } else this.toast(t('notEnough'), 'bad'); },
+    petSub(arg) { this.petSub = arg; this.refreshTab(); sfx('click'); },
+    hatch(id) {
+      const e = EGGS.find((x) => x.id === id), S = G.st(), tr = S.lang === 'tr';
+      if (e && !(S.pets.eggs[id] > 0) && !this.hatchOk) {
+        const p = PETS[e.pet], after = S.diamonds - e.cost;
+        this.openModal(`<div class="buybox"><div class="bb-prev"><img class="grab-img" src="${ICON.pet[p.id]}" alt=""></div><h3>${esc(L(p))}</h3><p class="muted small">${esc(tr ? p.perkTr : p.perkEn)}</p>
+          <div class="bb-price"><span>${tr ? 'Fiyat' : 'Price'}</span><b>${cur('diamond')}${fmt(e.cost)}</b></div><div class="bb-price"><span>${tr ? 'Kalan' : 'After'}</span><b class="${after < 0 ? 'bad' : ''}">${cur('diamond')}${fmt(Math.max(0, after))}</b></div>
+          <div class="btns"><button class="btn ghost" data-a="close">${tr ? 'Vazgeç' : 'Cancel'}</button><button class="btn gold" ${after < 0 ? 'disabled' : ''} data-a="hatchGo:${id}">${tr ? 'Satın al' : 'Buy'}</button></div></div>`, 'pop');
+        return;
+      }
+      this.actions.hatchGo.call(this, id);
+    },
+    hatchGo(id) { const p = G.hatch(id); if (p) { sfx('hatch'); this.world.buildPet(); this.hatchModal(p); this.refreshTab(); this.refreshWallet(); } else this.toast(t('notEnough'), 'bad'); },
     petActive(id) { G.st().pets.active = id; G.save(); this.world.buildPet(); this.world.refreshStats(); this.refreshTab(); },
     feed() { if (G.feedPet()) { sfx('coin'); this.world.buildPet(); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); },
     petGear(g) { if (G.upgradePetGear(g)) { sfx('forge'); this.world.refreshStats(); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); },
@@ -424,21 +438,48 @@ export class UI {
     const AURA = { stars: '✦', frost: '❄', leaf: '❦', flame: '🔥', bubble: '◌', petal: '✿', void: '◉', spark: 'ϟ', gold: '♛', ember: '✹', prism: '◈' };
     let cards = '';
     if (tab === 'costume') cards = SKINS.map((k) => { const own = S.skinsOwned.includes(k.id), on = h.skin === k.id;
-      return `<button class="sh-card ${on ? 'on' : ''}" data-a="shopBuy:costume~${k.id}"><span class="sw-big ${k.rainbow ? 'rainbow' : ''}" style="--t:${k.tint || '#bbb'};--g:${k.glow || '#666'}"><i>${AURA[k.aura] || '◇'}</i></span><b>${esc(L(k))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(k.cost)}</button>`; }).join('');
+      return `<button class="sh-card ${on ? 'on' : ''}" data-k="costume~${k.id}" data-a="shopSel:costume~${k.id}"><span class="sw-big ${k.rainbow ? 'rainbow' : ''}" style="--t:${k.tint || '#bbb'};--g:${k.glow || '#666'}"><i>${AURA[k.aura] || '◇'}</i></span><b>${esc(L(k))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(k.cost)}</button>`; }).join('');
     else if (tab === 'wing') { this.wingImg ||= {}; cards = WINGS.map((w) => { const own = S.wingsOwned.includes(w.id), on = (h.wing || 'none') === w.id;
       if (w.id !== 'none' && !this.wingImg[w.id]) this.wingImg[w.id] = wingTexture(w).image.toDataURL();
-      return `<button class="sh-card ${on ? 'on' : ''}" data-a="shopBuy:wing~${w.id}"><span class="wing-pic">${w.id === 'none' ? '∅' : `<img class="flip" src="${this.wingImg[w.id]}" alt=""><img src="${this.wingImg[w.id]}" alt="">`}</span><b>${esc(L(w))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(w.cost)}</button>`; }).join(''); }
+      return `<button class="sh-card ${on ? 'on' : ''}" data-k="wing~${w.id}" data-a="shopSel:wing~${w.id}"><span class="wing-pic">${w.id === 'none' ? '∅' : `<img class="flip" src="${this.wingImg[w.id]}" alt=""><img src="${this.wingImg[w.id]}" alt="">`}</span><b>${esc(L(w))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(w.cost)}</button>`; }).join(''); }
     else if (tab === 'weapon') cards = SPECIALS.map((sp) => { const icon = ICON.weapon[S.hero][sp.variant >= 2 ? 1 : 0];
       const extra = [`+${Math.round((sp.atk - 1) * 100)}% ${t('atk')}`, sp.crit ? `+${Math.round(sp.crit * 100)}% ${t('crit')}` : '', sp.aspd ? `+${Math.round(sp.aspd * 100)}% ${t('aspd')}` : '', sp.lifesteal ? `+${Math.round(sp.lifesteal * 100)}% ${t('lifesteal')}` : ''].filter(Boolean).join(' · ');
-      return `<button class="sh-card weapon" data-a="shopBuy:weapon~${sp.id}" style="--sc:${sp.color}"><span class="wpic"><img src="${icon}" style="filter:drop-shadow(0 0 10px ${sp.color})" alt=""></span><b style="color:${sp.color}">${esc(L(sp))}</b><small class="muted">${extra}</small>${price(sp.cost)}</button>`; }).join('');
+      return `<button class="sh-card weapon" data-k="weapon~${sp.id}" data-a="shopSel:weapon~${sp.id}" style="--sc:${sp.color}"><span class="wpic"><img src="${icon}" style="filter:drop-shadow(0 0 10px ${sp.color})" alt=""></span><b style="color:${sp.color}">${esc(L(sp))}</b><small class="muted">${extra}</small>${price(sp.cost)}</button>`; }).join('');
     else if (tab === 'grab') cards = this.grabCards();
     else cards = BOOSTS.map((b) => { const left = b.boost ? G.boostLeft(b.boost) : 0;
       return `<button class="sh-card" data-a="shopBuy:boost~${b.id}"><span class="bpic">${b.icon}</span><b>${esc(L(b))}</b>${left ? `<small class="ok">${Math.ceil(left / 60000)} ${S.lang === 'tr' ? 'dk' : 'min'} ${t('active2')}</small>` : ''}${price(b.cost)}</button>`; }).join('');
     this.openModal(`<div class="shop"><div class="shop-head"><h3>${t('shop')}</h3><span class="gem-bal">${cur('diamond')}${fmt(S.diamonds)}</span></div>
       <div class="seg shop-tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-a="shop:${k}">${l}</button>`).join('')}</div>
       ${tab === 'weapon' ? `<p class="muted small">${t('specialNote')} · ${HEROES[S.hero].name}</p>` : tab === 'wing' ? `<p class="muted small">${t('wingNote')}</p>` : ''}
+      ${['costume', 'wing', 'weapon'].includes(tab) ? `<div class="stage-wrap"><div class="stage-slot"></div><div class="stage-bar"><div><b class="sb-name"></b><small class="sb-sub"></small></div><button class="btn gold sb-btn"></button></div></div>` : ''}
       <div class="shop-grid">${cards}</div>
       <div class="btns"><button class="btn primary" data-a="close">${t('close')}</button></div></div>`, 'shop-ov');
+    if (['costume', 'wing', 'weapon'].includes(tab)) {
+      this.showcase ||= new Showcase();
+      this.modal.querySelector('.stage-slot').appendChild(this.showcase.canvas);
+      this.sel ||= {};
+      const cur0 = tab === 'costume' ? h.skin || 'default' : tab === 'wing' ? h.wing || 'none' : (G.specialDef(h.equip.weapon) || SPECIALS[0]).id;
+      this.updateStage(tab, this.sel[tab] || cur0);
+    }
+  }
+  updateStage(kind, id) {
+    const S = G.st(), h = G.H(), tr = S.lang === 'tr';
+    const def = this.shopDef(kind, id); if (!def) return;
+    this.sel[kind] = id;
+    const owned = kind === 'costume' ? S.skinsOwned.includes(id) : kind === 'wing' ? S.wingsOwned.includes(id) : false;
+    const inUse = (kind === 'costume' && (h.skin || 'default') === id) || (kind === 'wing' && (h.wing || 'none') === id) || (kind === 'weapon' && G.specialDef(h.equip.weapon) && G.specialDef(h.equip.weapon).id === id);
+    const box = this.modal.querySelector('.stage-wrap'); if (!box) return;
+    box.querySelector('.sb-name').textContent = L(def);
+    box.querySelector('.sb-sub').textContent = kind === 'weapon' ? t('specialNote') : this.kindName(kind);
+    const btn = box.querySelector('.sb-btn');
+    btn.disabled = inUse;
+    btn.innerHTML = inUse ? `✓ ${t('inUse')}` : owned || !def.cost ? t('use') : `${tr ? 'Satın al' : 'Buy'} · ${cur('diamond')}${fmt(def.cost)}`;
+    btn.dataset.a = `shopBuy:${kind}~${id}`;
+    this.modal.querySelectorAll('.sh-card[data-k]').forEach((c) => c.classList.toggle('sel', c.dataset.k === `${kind}~${id}`));
+    const skin = kind === 'costume' ? def : SKINS.find((x) => x.id === h.skin);
+    const wing = kind === 'wing' ? def : WINGS.find((x) => x.id === h.wing);
+    const special = kind === 'weapon' ? def : G.specialDef(h.equip.weapon);
+    this.showcase.show(S.hero, { skin, wing, special });
   }
   giftModal(n) {
     this.openModal(`<div class="hatch gift"><div class="burst" style="--c:#7fd8ff"></div><img src="${ICON.diamond}" alt=""><h3>${t('gift')}</h3><div class="gift-amt">+${fmt(n)}</div><p class="muted">${t('giftText')}</p>
@@ -608,28 +649,24 @@ export class UI {
       return `<button class="sh-card grabc ${on ? 'on' : ''}" data-a="grab:${g.id}" style="--sc:${g.emissive}"><img class="grab-img" src="${ICON.grab[g.id]}" alt="" style="filter:drop-shadow(0 0 10px ${g.emissive})"><b>${esc(L(g))}</b><small class="muted">${g.radius}m${g.gold ? ` · +${Math.round(g.gold * 100)}% ${S.lang === 'tr' ? 'altın' : 'gold'}` : ''}</small>${on ? `<small class="ok">${t('active')}</small>` : own ? `<small>${t('use')}</small>` : `<span class="price">${cur('diamond')}${fmt(g.cost)}</span>`}</button>`; }).join('');
   }
   tabPet() {
-    const S = G.st();
-    const grabHtml = `<div class="lbl">${S.lang === 'tr' ? 'Toplayıcı yoldaş' : 'Collector pet'} <span class="muted small">${S.lang === 'tr' ? 'Yere düşen eşyaları çantana toplar' : 'Picks up dropped loot into your bag'}</span></div><div class="shop-grid grab-row">${this.grabCards()}</div>`;
+    const S = G.st(), tr = S.lang === 'tr', sub = this.petSub || 'battle';
+    const head = `<div class="seg pet-sub"><button class="${sub === 'battle' ? 'on' : ''}" data-a="petSub:battle">⚔ ${tr ? 'Saldırı yoldaşı' : 'Battle pet'}</button><button class="${sub === 'grab' ? 'on' : ''}" data-a="petSub:grab">🎒 ${tr ? 'Toplayıcı' : 'Collector'}</button></div>`;
+    if (sub === 'grab') return `<div class="pets">${head}<p class="muted small">${tr ? 'Toplayıcılar yere düşen eşyaları çantana getirir. Seviyeleri yoktur, elmasla alınır.' : 'Collectors bring dropped loot to your bag. They have no levels and are bought with gems.'}</p><div class="shop-grid grab-row">${this.grabCards()}</div></div>`;
     const ap = G.activePet();
     let top = `<p class="muted center">${t('noPet')}</p>`;
     if (ap) {
-      const d = ap.data, stg = G.petStage(d.lvl);
-      const need = G.petExpNeed(d.lvl);
-      top = `<div class="pet-top"><img src="${ICON.pet[ap.id]}" alt="" class="pet-img" style="filter:drop-shadow(0 0 12px ${ap.def.emissive})">
-        <div><div class="h-name">${L(ap.def)}</div><div class="muted">${L(stg)} · Lv ${d.lvl}/100 · ${'★'.repeat(Math.min(5, d.stars || 1))}</div>
-        <div class="bar xp big"><i style="width:${((d.exp || 0) / need) * 100}%"></i><em>${fmt(d.exp || 0)} / ${fmt(need)}</em></div>
-        <div class="small">${t('perk')}: ${S.lang === 'tr' ? ap.def.perkTr : ap.def.perkEn}</div>
-        <div class="small muted">${t('atk')} ${fmt(G.petAtk(ap))}</div>
-        <button class="btn sm gold" data-a="feed">${t('feed')} ${cur('gold')}${fmt(60 + d.lvl * 25)}</button></div></div>
-        <div class="stages">${PET_STAGES.map((s) => `<span class="${d.lvl >= s.lvl ? 'on' : ''}">${L(s)}<small>Lv${s.lvl}</small></span>`).join('')}</div>
-        <div class="pet-gear">${PET_GEAR.map((g) => { const lv = G.petGearLvl(ap, g.id); return `<button class="pg" data-a="petGear:${g.id}"><b>${L(g)}</b><span>Lv ${lv}</span><small>${cur('gold')}${fmt(G.petGearCost(lv))}</small></button>`; }).join('')}</div>`;
+      const d = ap.data, stg = G.petStage(d.lvl), need = G.petExpNeed(d.lvl), ex = d.exp || 0;
+      top = `<div class="pet-hero" style="--pc:${ap.def.emissive}"><img class="pet-big" src="${ICON.pet[ap.id]}" alt="">
+        <div class="ph-info"><div class="h-name">${esc(L(ap.def))}</div><div class="muted small">${esc(L(stg))} · ${t('level')} ${d.lvl}/100</div>
+          <div class="bar xp big"><i style="width:${Math.min(100, (ex / need) * 100)}%"></i><em>${fmt(ex)} / ${fmt(need)} EXP</em></div>
+          <div class="ph-stats"><span>${t('atk')} <b>${fmt(G.petAtk(ap))}</b></span><span>✦ ${esc(tr ? ap.def.perkTr : ap.def.perkEn)}</span></div>
+          <div class="muted small">${tr ? 'Öldürdüğün canavarlardan TP alıp seviye atlar.' : 'Gains EXP from every monster you slay.'}</div></div></div>`;
     }
     const owned = Object.keys(S.pets.owned);
-    return `<div class="pets">${grabHtml}${top}
-      ${owned.length > 1 ? `<div class="lbl">${t('myPets')}</div><div class="petlist">${owned.map((id) => `<button class="hpick ${id === S.pets.active ? 'on' : ''}" data-a="petActive:${id}"><img src="${ICON.pet[id]}" alt=""><b>${L(PETS[id])}</b><small>Lv ${S.pets.owned[id].lvl}</small></button>`).join('')}</div>` : ''}
-      <div class="lbl">${t('eggs')}</div>
-      <div class="eggs">${EGGS.map((e) => { const free = (S.pets.eggs[e.id] || 0) > 0; return `<button class="egg" data-a="hatch:${e.id}"><img src="${eggIcon(e.color)}" alt=""><b>${L(e)}</b><small>${free ? t('free') : `${cur('diamond')}${e.cost}`}</small></button>`; }).join('')}</div>
-    </div>`;
+    const mine = owned.length > 1 ? `<div class="lbl">${tr ? 'Yoldaşlarım' : 'My pets'}</div><div class="pet-row">${owned.map((id) => `<button class="pcard ${S.pets.active === id ? 'on' : ''}" ${S.pets.active === id ? '' : `data-a="petActive:${id}"`}><img src="${ICON.pet[id]}" alt=""><b>${esc(L(PETS[id]))}</b><small>Lv ${S.pets.owned[id].lvl}${S.pets.active === id ? ` · ${t('active')}` : ''}</small></button>`).join('')}</div>` : '';
+    const fresh = EGGS.filter((e) => !S.pets.owned[e.pet]);
+    const shop = fresh.length ? `<div class="lbl">${tr ? 'Yeni yoldaş' : 'New pets'}</div><div class="pet-row">${fresh.map((e) => { const p = PETS[e.pet], free = (S.pets.eggs[e.id] || 0) > 0; return `<button class="pcard" data-a="hatch:${e.id}"><img src="${ICON.pet[p.id]}" alt=""><b>${esc(L(p))}</b><small>${free ? t('free') : `${cur('diamond')}${e.cost}`}</small></button>`; }).join('')}</div>` : '';
+    return `<div class="pets">${head}${top}${mine}${shop}</div>`;
   }
   hatchModal(petId) {
     const p = PETS[petId];
