@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { faceDetails } from './face.js';
 
 const BASE = (import.meta.env?.BASE_URL || './') + 'assets/';
 const loader = new GLTFLoader();
@@ -112,7 +113,7 @@ function recolorHair(map, color) {
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
   const x0 = Math.floor(W * 0.13), x1 = Math.ceil(W * 0.25), y1 = Math.ceil(H * 0.27);
   const d = g.getImageData(x0, 0, x1 - x0, y1);
-  const px = d.data, T = new THREE.Color(color);
+  const px = d.data, T = {}; new THREE.Color(color).getRGB(T, THREE.SRGBColorSpace);
   let sum = 0, n = 0;
   for (let i = 0; i < px.length; i += 4) { sum += 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]; n++; }
   const mid = Math.max(20, sum / n);
@@ -130,34 +131,54 @@ function recolorHair(map, color) {
   return t;
 }
 // A skinned part taken from another adventurer (same rig): re-expressed in this skeleton's bind space.
-function foreignPart(skeleton, refBindInv, from, meshName) {
+// Softer, feminine face on the shared head: thinner arched brows, smaller nose (head-bone space).
+function feminize(v, u, w) {
+  const hair = u > 0.13 && u < 0.25 && w < 0.27;
+  const ax = Math.abs(v.x);
+  if (hair && v.y > 0.43 && v.y < 0.556 && ax > 0.08 && ax < 0.34 && v.z < 0.47) {
+    const arch = 0.03 * Math.max(0, 1 - ((ax - 0.2) / 0.14) ** 2);
+    v.y = 0.497 + (v.y - 0.49) * 0.38 + arch;
+    v.z = 0.36 + (v.z - 0.36) * 0.9;
+  } else if (!hair && ax < 0.1 && v.y > 0.19 && v.y < 0.31 && v.z > 0.445) {
+    v.z = 0.442 + (v.z - 0.442) * 0.3; v.x *= 0.6; v.y = 0.27 + (v.y - 0.27) * 0.68;
+  }
+}
+// A skinned part taken from another adventurer (same rig): re-expressed in this skeleton's bind space.
+function foreignPart(skeleton, refBindInv, from, meshName, fem = false) {
   const src = cache['char:' + from].scene.getObjectByName(meshName);
   if (!src || !src.isSkinnedMesh) return null;
   const g = normalizeGeo(src.geometry);
   const S2 = src.skeleton;
   const map = S2.bones.map((b) => Math.max(0, skeleton.bones.findIndex((x) => x.name === b.name)));
-  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal;
-  const M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+  const headIdx = S2.bones.findIndex((b) => b.name === 'head');
+  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+  const v = new THREE.Vector3();
   const mats = new Map();
   for (let i = 0; i < pos.count; i++) {
     let best = 0, bw = -1;
     for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
     if (!mats.has(best)) {
       const j = map[best];
-      const m = new THREE.Matrix4().copy(refBindInv).multiply(new THREE.Matrix4().copy(skeleton.boneInverses[j]).invert()).multiply(S2.boneInverses[best]).multiply(src.bindMatrix);
-      mats.set(best, [m, new THREE.Matrix3().getNormalMatrix(m)]);
+      const toLocal = new THREE.Matrix4().copy(S2.boneInverses[best]).multiply(src.bindMatrix);
+      const toTarget = new THREE.Matrix4().copy(refBindInv).multiply(new THREE.Matrix4().copy(skeleton.boneInverses[j]).invert());
+      const m = new THREE.Matrix4().multiplyMatrices(toTarget, toLocal);
+      mats.set(best, [toLocal, toTarget, new THREE.Matrix3().getNormalMatrix(m)]);
     }
-    const [m, nm] = mats.get(best);
-    v.fromBufferAttribute(pos, i).applyMatrix4(m); pos.setXYZ(i, v.x, v.y, v.z);
+    const [toLocal, toTarget, nm] = mats.get(best);
+    v.fromBufferAttribute(pos, i).applyMatrix4(toLocal);
+    if (fem && best === headIdx) feminize(v, uv.getX(i), uv.getY(i));
+    v.applyMatrix4(toTarget); pos.setXYZ(i, v.x, v.y, v.z);
     v.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); nor.setXYZ(i, v.x, v.y, v.z);
     for (let k = 0; k < 4; k++) si.setComponent(i, k, map[si.getComponent(i, k)]);
   }
+  if (fem) g.computeVertexNormals();
   return { g, mat: src.material };
 }
-export function buildCharacter(name, { hideable = [], show = [], attach = [], parts = [], hide = [], hair = null } = {}) {
+export function buildCharacter(name, { hideable = [], show = [], attach = [], parts = [], hide = [], hair = null, face = null } = {}) {
   const obj = SkeletonUtils.clone(cache['char:' + name].scene);
   for (const n of hideable) { const o = obj.getObjectByName(n); if (o) o.visible = show.includes(n); }
   for (const n of hide) { const o = obj.getObjectByName(n); if (o) o.visible = false; }
+  if (face) { const hb = obj.getObjectByName('head'); if (hb) hb.add(faceDetails(face)); }
   for (const a of attach) {
     const bone = obj.getObjectByName(a.bone) || obj.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(a.bone));
     const p = prop(a.pack, a.name);
@@ -189,7 +210,7 @@ export function buildCharacter(name, { hideable = [], show = [], attach = [], pa
     return headMats.get(mat);
   };
   for (const p of parts) {
-    const f = foreignPart(skeleton, ref.bindMatrixInverse, p.from, p.mesh);
+    const f = foreignPart(skeleton, ref.bindMatrixInverse, p.from, p.mesh, !!(face && face.gender === 'f'));
     if (f) push(hairMat(f.mat), f.g);
   }
   for (const m of skinned) {

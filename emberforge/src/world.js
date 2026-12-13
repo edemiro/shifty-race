@@ -540,6 +540,7 @@ export class World {
     const wingDef = WINGS.find((x) => x.id === h.wing && x.id !== 'none');
     const stage = G.evolutionStage();
     for (const m of obj.userData.meshes) {
+      if (m.material.userData.face || !m.material.isMeshStandardMaterial) continue;
       if (skin && skin.tint) m.material.color.set(skin.tint);
       if (skin && skin.glow) { m.material.emissive = new THREE.Color(skin.glow); m.material.emissiveIntensity = 0.12; }
     }
@@ -596,7 +597,7 @@ export class World {
       }
       adorn.userData.motes = motes; adorn.userData.auraKind = skin.aura;
     }
-    if (skin && skin.rainbow) adorn.userData.rainbow = obj.userData.meshes;
+    if (skin && skin.rainbow) adorn.userData.rainbow = obj.userData.meshes.filter((m) => m.material.isMeshStandardMaterial && !m.material.userData.face);
     // weapon glow (series / special)
     const spec = G.specialDef(w);
     if (spec) {
@@ -775,7 +776,7 @@ export class World {
       if (m.state === 'dead' || !h.anchor) continue;
       if ((m.pos.x - h.anchor.x) ** 2 + (m.pos.z - h.anchor.z) ** 2 > R * R) continue;
       const fighting = m.aggro && m.pos.distanceTo(h.pos) < 10;
-      if (!fighting && m.lvl > S.level + ((m.kind === 'unique' || m.kind === 'boss') ? 3 : 7)) continue;
+      if (!fighting && m.lvl > S.level + ((m.kind === 'unique' || m.kind === 'boss') ? 1 : 3)) continue;
       const d = (m.pos.x - h.pos.x) ** 2 + (m.pos.z - h.pos.z) ** 2 - (fighting ? 400 : 0);
       if (d < bd) { bd = d; best = m; }
     }

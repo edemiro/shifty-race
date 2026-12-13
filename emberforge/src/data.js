@@ -43,13 +43,13 @@ export const HEROES = {
   kael: mk('kael', 'Kael', 'm', 'lyra', { model: 'Rogue', parts: [{ from: 'Barbarian', mesh: 'Barbarian_Head' }], hideParts: ['Rogue_Head'], hair: '#6b4a32' }, { color: '#4fe0b0' }),
   garrick: mk('garrick', 'Garrick', 'm', 'garrick', { model: 'Barbarian' }),
   aldric: mk('aldric', 'Aldric', 'm', 'selene', { model: 'Mage', parts: [{ from: 'Barbarian', mesh: 'Barbarian_Head' }], hideParts: ['Mage_Head'], hair: '#e8e8f0' }, { color: '#8fa8ff' }),
-  elara: mk('elara', 'Elara', 'f', 'rowan', { model: 'Knight', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Knight_Head', 'Knight_Helmet'], hair: '#f2c75c' }, { color: '#ffb347' }),
-  lyra: mk('lyra', 'Lyra', 'f', 'lyra', { model: 'Rogue' }),
-  brynja: mk('brynja', 'Brynja', 'f', 'garrick', { model: 'Barbarian', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Barbarian_Head'], hair: '#c8462a' }, { color: '#ff8a5a' }),
-  selene: mk('selene', 'Selene', 'f', 'selene', { model: 'Mage', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Mage_Head'], hair: '#cbb8f0' }),
+  elara: mk('elara', 'Elara', 'f', 'rowan', { face: { hair: 'ponytail', circlet: true, iris: '#3a7bd5' }, model: 'Knight', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Knight_Head', 'Knight_Helmet'], hair: '#f2c75c' }, { color: '#ffb347' }),
+  lyra: mk('lyra', 'Lyra', 'f', 'lyra', { model: 'Rogue', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Rogue_Head'], hair: '#c86a35', face: { hair: 'long', flower: '#ff8ac0', iris: '#3fa860' } }),
+  brynja: mk('brynja', 'Brynja', 'f', 'garrick', { face: { hair: 'braids', lips: '#c4464f', iris: '#4ab0d8' }, model: 'Barbarian', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Barbarian_Head'], hair: '#c8462a' }, { color: '#ff8a5a' }),
+  selene: mk('selene', 'Selene', 'f', 'selene', { face: { hair: 'long', len: 1.35, lips: '#b8468f', iris: '#9b5ad5' }, model: 'Mage', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Mage_Head'], hair: '#cbb8f0' }),
 };
 export const HERO_IDS = Object.keys(HEROES);
-export const heroLook = (d) => ({ hideable: d.hide, parts: d.parts || [], hide: d.hideParts || [], hair: d.hair || null });
+export const heroLook = (d) => ({ hideable: d.hide, parts: d.parts || [], hide: d.hideParts || [], hair: d.hair || null, face: d });
 
 // Skill kinds: strike, wave, nova, rain, projectile, multishot, meteor, dash, buff, heal, shield
 const S = (id, en, tr, kind, lvl, cd, pow, extra = {}) => ({ id, name: { en, tr }, kind, unlock: lvl, cd, pow, ...extra });

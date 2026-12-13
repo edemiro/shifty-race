@@ -13,16 +13,25 @@ import { unlock, setMusic, setSfx, playMusic } from './audio.js';
 import { t } from './i18n.js';
 
 const S = G.load();
-// iOS home-screen apps can report a viewport shorter than the screen (leaving a dead strip at the bottom): size the app to the real screen.
+// Home-screen (standalone) apps on iOS can report a viewport shorter than the screen, leaving a dead strip.
+// There, size the app to the largest trustworthy height (never taller than the physical screen); in a browser tab plain CSS is used.
+const isStandalone = () => navigator.standalone === true || !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+function probe(unit) {
+  if (!(window.CSS && CSS.supports && CSS.supports('height', '100' + unit))) return 0;
+  const d = document.createElement('div');
+  d.style.cssText = `position:fixed;left:0;top:0;width:1px;height:100${unit};visibility:hidden;pointer-events:none`;
+  document.documentElement.appendChild(d);
+  const h = d.getBoundingClientRect().height; d.remove();
+  return h;
+}
 function fitApp() {
-  let h = window.innerHeight;
-  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  if (standalone && screen && screen.height) {
-    const portrait = innerHeight >= innerWidth;
-    const sh = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-    if (sh > h && sh - h < 160) h = sh;
-  }
-  document.documentElement.style.setProperty('--appH', h + 'px');
+  const root = document.documentElement;
+  if (!isStandalone()) { root.style.removeProperty('--appH'); return; }
+  let h = Math.max(window.innerHeight, root.clientHeight, probe('vh'), probe('lvh'));
+  const sw = (window.screen && screen.width) || 0, sh = (window.screen && screen.height) || 0;
+  const cap = innerHeight >= innerWidth ? Math.max(sw, sh) : Math.min(sw, sh);
+  if (cap >= window.innerHeight && h > cap) h = cap;
+  root.style.setProperty('--appH', Math.round(h) + 'px');
 }
 fitApp();
 addEventListener('resize', fitApp);
@@ -62,8 +71,13 @@ function start() {
   app.onQuality = () => { applyPR(); app.layout(); };
   world.loadRegion(S.region || 'vale');
   app.layout();
-  addEventListener('resize', () => { fitApp(); app.layout(); });
-  addEventListener('orientationchange', () => setTimeout(() => { fitApp(); app.layout(); }, 300));
+  const refit = () => { fitApp(); app.layout(); };
+  addEventListener('resize', refit);
+  addEventListener('orientationchange', () => setTimeout(refit, 300));
+  addEventListener('pageshow', refit);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(refit, 120); });
+  if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+  for (const ms of [60, 400, 1200, 3000]) setTimeout(refit, ms);
   if (S.giftPending) { const n = S.giftPending; delete S.giftPending; G.save(true); setTimeout(() => app.giftModal(n), 900); }
   let last = performance.now();
   const loop = (now) => {
