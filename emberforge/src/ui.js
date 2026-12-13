@@ -92,15 +92,18 @@ export class UI {
     this.root.addEventListener('click', (e) => this.click(e));
     // iOS sometimes swallows the click of a short tap (e.g. when the touched node changed under the
     // finger). Remember the button at touchstart and click it ourselves if no click arrived.
-    let tap = null;
+    // only if NO click at all arrived since the finger went down (touchend comes before the click, so
+    // the check must use time, not the pending-tap object — otherwise every tap fires twice)
+    let tap = null, lastClick = 0;
     const TAPPABLE = 'button, [data-a], [data-h], [data-g], [data-go], [data-hero], [data-l], [data-tab], [data-set], .sh-card';
-    this.root.addEventListener('touchstart', (e) => { const t = e.touches[0]; const b = e.target.closest && e.target.closest(TAPPABLE); tap = e.touches.length === 1 && b ? { b, x: t.clientX, y: t.clientY, t0: performance.now(), clicked: false } : null; }, { passive: true, capture: true });
+    this.root.addEventListener('click', () => { lastClick = performance.now(); }, true);
+    this.root.addEventListener('touchstart', (e) => { const t = e.touches[0]; const b = e.target.closest && e.target.closest(TAPPABLE); tap = e.touches.length === 1 && b ? { b, x: t.clientX, y: t.clientY, t0: performance.now() } : null; }, { passive: true, capture: true });
     this.root.addEventListener('touchmove', (e) => { if (tap) { const t = e.touches[0]; if (Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 12) tap = null; } }, { passive: true, capture: true });
-    this.root.addEventListener('click', () => { if (tap) tap.clicked = true; }, true);
-    this.root.addEventListener('touchend', () => {
+    this.root.addEventListener('touchcancel', () => { tap = null; }, { passive: true, capture: true });
+    this.root.addEventListener('touchend', (e) => {
       const tp = tap; tap = null;
-      if (!tp || performance.now() - tp.t0 > 700) return;
-      setTimeout(() => { if (!tp.clicked && tp.b.isConnected && !tp.b.disabled) { tp.clicked = true; tp.b.click(); } }, 380);
+      if (!tp || e.touches.length || performance.now() - tp.t0 > 700) return;
+      setTimeout(() => { if (lastClick >= tp.t0) return; if (tp.b.isConnected && !tp.b.disabled) tp.b.click(); }, 450);
     }, { passive: true, capture: true });
     this.renderTabbar();
     this.renderTab();
@@ -767,7 +770,7 @@ export function titleScreen(onStart, onHero) {
       <button class="btn gold big ts-go" data-go>${tr ? 'OYUNA BAŞLA' : 'ENTER THE REALM'} ▶</button>
       <div class="ts-row"><button class="btn ghost sm" data-hero>${tr ? 'Kahraman değiştir' : 'Change hero'}</button>
         <div class="seg">${[['en', 'EN'], ['tr', 'TR']].map(([v, l]) => `<button class="${S.lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div></div>
-      <p class="ts-foot">v14 · Ejder Yolu</p></div></div>`;
+      <p class="ts-foot">v15 · Ejder Yolu</p></div></div>`;
     stageShow(root.querySelector('.ts-slot'), S.hero, { skin: SKINS.find((x) => x.id === h.skin), wing: WINGS.find((x) => x.id === h.wing), special: G.specialDef(h.equip.weapon) });
   };
   render();
