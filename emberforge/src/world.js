@@ -1452,27 +1452,43 @@ export class World {
       }
     }
   }
+  petHit(p, t) {
+    const h = this.hero; if (!h || t.state === 'dead') return;
+    p.count++;
+    const ap = p.ap;
+    let mult = G.petAtk(ap) / Math.max(1, h.stats.atk);
+    const color = ap.def.emissive;
+    if (ap.def.perk === 'burn') mult *= 2;
+    if (ap.def.perk === 'nova' && p.count % 5 === 0) { mult *= 4; this.vfx.ring(t.pos, '#ffd23f', 3, 0.5); }
+    this.damage(t, mult, { color, silent: true });
+    this.vfx.slash(t.pos, p.yaw, color, 1.4);
+    this.vfx.burst(t.pos.clone().setY(0.7), color, 10, 0.35, 3.5, 2);
+    sfx('hit');
+  }
   updatePet(dt) {
     const p = this.pet, h = this.hero;
     if (!p || !h) return;
     p.assistT -= dt;
-    let goal;
+    let goal, fight = null;
     const t = h.target && h.target.state !== 'dead' ? h.target : null;
-    if (t && t.pos.distanceTo(h.pos) < 14) {
-      goal = t.pos.clone().add(new THREE.Vector3(Math.sin(this.t) * 1.2, 0, Math.cos(this.t) * 1.2));
-      if (p.pos.distanceTo(t.pos) < 2.6 && p.assistT <= 0) {
-        p.assistT = 2.2; p.count++;
-        const ap = p.ap;
-        let mult = G.petAtk(ap) / Math.max(1, h.stats.atk);
-        let color = ap.def.emissive;
-        if (ap.def.perk === 'burn') mult *= 2;
-        if (ap.def.perk === 'nova' && p.count % 5 === 0) { mult *= 4; this.vfx.ring(t.pos, '#ffd23f', 3, 0.5); }
-        this.damage(t, mult, { color, silent: true });
-        this.vfx.burst(t.pos.clone().setY(0.8), color, 8, 0.4, 3, 2);
-        p.lunge = 0.25;
-      }
+    if (t && t.pos.distanceTo(h.pos) < 16) {
+      // pick a spot beside the target on the pet's own side, stop there and attack
+      const side = Math.atan2(p.pos.x - t.pos.x, p.pos.z - t.pos.z);
+      const R = (t.radius || 0.6) + 0.95;
+      goal = new THREE.Vector3(t.pos.x + Math.sin(side) * R, 0, t.pos.z + Math.cos(side) * R);
+      if (p.pos.distanceTo(t.pos) < R + 0.45) { goal = p.pos.clone(); fight = t; }
     } else {
       goal = h.pos.clone().add(new THREE.Vector3(Math.sin(h.yaw + 2.4) * 2, 0, Math.cos(h.yaw + 2.4) * 2));
+    }
+    if (fight) {
+      p.yaw += angDiff(p.yaw, Math.atan2(fight.pos.x - p.pos.x, fight.pos.z - p.pos.z)) * Math.min(1, dt * 10);
+      if (!p.pounce && p.assistT <= 0) { p.assistT = 1.5; p.pounce = { t: 0, hit: false, tgt: fight }; }
+    }
+    if (p.pounce) {
+      const P = p.pounce; P.t += dt; const k = Math.min(1, P.t / 0.42);
+      if (!P.hit && k >= 0.45) { P.hit = true; this.petHit(p, P.tgt); }
+      p.pounceOff = Math.sin(k * Math.PI) * 0.7; p.pitch = Math.sin(k * Math.PI) * 0.25;
+      if (k >= 1) { p.pounce = null; p.pounceOff = 0; p.pitch = 0; }
     }
     const d = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z);
     let anim = 'Survey';
@@ -1489,8 +1505,9 @@ export class World {
     this.petAnim(anim);
     if (p.acts[anim]) p.acts[anim].timeScale = anim === 'Survey' ? 1 : p.animSpeed || 1;
     p.lunge = Math.max(0, p.lunge - dt);
-    p.obj.position.set(p.pos.x, p.lunge > 0 ? Math.sin((p.lunge / 0.25) * Math.PI) * 0.4 : 0, p.pos.z);
-    p.obj.rotation.y = p.yaw;
+    const po = p.pounceOff || 0;
+    p.obj.position.set(p.pos.x + Math.sin(p.yaw) * po, po * 0.25, p.pos.z + Math.cos(p.yaw) * po);
+    p.obj.rotation.set(p.pitch || 0, p.yaw, 0, 'YXZ');
     if (p.obj.userData.motes) p.obj.userData.motes.forEach((sp, i) => { const a = this.t * 1.6 + i * 1.05; sp.position.set(Math.cos(a) * 45, 40 + Math.sin(this.t * 2.2 + i) * 15, Math.sin(a) * 45); sp.material.opacity = 0.5 + 0.5 * Math.sin(this.t * 4 + i); });
     p.mixer.update(dt);
   }

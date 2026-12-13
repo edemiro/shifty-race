@@ -11,5 +11,6 @@ export const SVG = {
   check: I('<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/>'),
   walk: I('<circle cx="13" cy="4.5" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M10 21l2.5-6 3 3v3M12.5 15l.8-5.5-3.3 1.5-1.5 3.5M13.3 9.5l2.5 3 2.7.5"/>'),
   portal: I('<ellipse cx="12" cy="12" rx="6.5" ry="9" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="3" ry="5" fill="currentColor" opacity=".6"/>'),
+  quest: I('<path fill="#f2e3c0" d="M6 3h10l3 3v15H6z"/><path fill="#c8963e" d="M4 3h3v18H4z"/><path stroke="#8a5a2a" stroke-width="1.8" stroke-linecap="round" d="M9.5 9h6M9.5 12.5h6M9.5 16h4"/><circle cx="18.5" cy="18.5" r="3.5" fill="#ffcf5a" stroke="#6a4416" stroke-width="1.2"/><path stroke="#6a4416" stroke-width="1.6" d="M18.5 16.8v2.2"/>'),
   plus: I('<path stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M12 5v14M5 12h14"/>'),
 };

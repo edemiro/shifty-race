@@ -508,3 +508,25 @@ body.short-world:not(.landscape) .hud-bl .range-chip { font-size: 11px; }
 .eq-row { gap: 5px; } .eq-row .item { max-width: 64px; justify-self: center; }
 .bag .grid { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
 .grab-img { width: 64px; height: 64px; }
+/* ================= v9: 4 tabs, quest button + tracker, MMO-style round skill buttons ================= */
+.hbtn { position: relative; }
+.hbtn .qdot { position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px #1a0f08, 0 0 8px var(--bad); }
+.qtrack { margin-top: 2px; width: 168px; text-align: left; padding: 6px 9px 7px; border-radius: 10px; display: flex; flex-direction: column; gap: 2px;
+  background: linear-gradient(90deg, rgba(20,12,24,.35), rgba(20,12,24,.82)); border: 1px solid rgba(255,207,90,.28); border-right: 3px solid #d9a854; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.qtrack b { font: 800 10px var(--title); letter-spacing: .06em; color: #ffcf5a; text-transform: uppercase; }
+.qtrack b i { font-style: normal; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 10px; margin-left: 4px; animation: shopPulse 1.2s infinite; }
+.qtrack span { font-size: 11px; font-weight: 700; color: #f6efe2; line-height: 1.25; text-shadow: 0 1px 2px #000; }
+.qtrack em { font-style: normal; font-size: 10px; font-weight: 800; color: #d8cbe6; position: relative; padding-top: 4px; }
+.qtrack em::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #ffb347 var(--p), rgba(255,255,255,.12) var(--p)); }
+.qtrack.ready { border-color: rgba(255,207,90,.7); box-shadow: 0 0 14px rgba(255,190,80,.35); }
+body.short-world .qtrack { width: 150px; padding: 4px 8px; } body.short-world .qtrack span { font-size: 10px; }
+.quest-ov .mbox { width: min(520px, 100%); } .questbox .bm-head { margin-bottom: 6px; }
+.tabbar button { font-size: 11px; }
+/* skill buttons: round art, double gold ring, element glow, radial cooldown */
+.hud-br .sk { border: 0 !important; background: #120a18; overflow: visible; box-shadow: 0 0 0 2px #1a0f08, 0 0 0 4px #c89a4a, 0 0 0 5px #1a0f08, 0 4px 10px rgba(0,0,0,.6), 0 0 14px rgba(255,190,90,.25); }
+.hud-br .sk img { width: 100%; height: 100%; border-radius: 50%; }
+.hud-br .sk .cd { border-radius: 50%; }
+.hud-br .sk em { font-size: 17px; color: #fff; }
+.hud-br .sk .ring { position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; background: conic-gradient(from 210deg, rgba(255,240,190,.0), rgba(255,240,190,.75) 12%, rgba(255,240,190,0) 24%); -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%); mask: radial-gradient(circle, transparent 62%, #000 64%); opacity: .7; }
+.hud-br .sk.empty { box-shadow: 0 0 0 2px rgba(26,15,8,.8), 0 0 0 3px rgba(200,154,74,.55); border: 0 !important; }
+.atk-btn { box-shadow: 0 0 0 2px #1e1208, 0 0 0 5px #e8b860, 0 0 0 7px #1e1208, 0 0 22px rgba(255,170,70,.45), 0 5px 14px rgba(0,0,0,.6) !important; border: 0 !important; background: radial-gradient(circle at 50% 30%, #a0643a, #3a1c0c 70%, #1a0c06) !important; }

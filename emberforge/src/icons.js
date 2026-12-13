@@ -131,19 +131,20 @@ export function shade(hex, amt) {
 export function rarityBg(r) { const c = RARITIES[r].color; return `radial-gradient(circle at 50% 35%, ${shade(c, 0.15)}55, ${shade(c, -0.55)} 75%)`; }
 
 const skillCache = new Map();
-export function skillIcon(heroId, sk) {
-  const key = heroId + sk.id;
+export function skillIcon(heroId, sk, round = false) {
+  const key = heroId + sk.id + (round ? 'o' : '');
   if (skillCache.has(key)) return skillCache.get(key);
   const [c1, c2] = ELEMENT_COLORS[HEROES[heroId].element];
   const [c, g] = cv(128);
+  const shape = (pad, r) => { if (round) { g.beginPath(); g.arc(64, 64, 64 - pad, 0, Math.PI * 2); } else roundRect(g, pad, pad, 128 - 2 * pad, 128 - 2 * pad, r); };
   const bg = g.createRadialGradient(64, 54, 4, 64, 64, 86); bg.addColorStop(0, shade(c2, 0.15)); bg.addColorStop(0.45, shade(c2, -0.35)); bg.addColorStop(1, '#0c0612');
-  roundRect(g, 4, 4, 120, 120, 28); g.fillStyle = bg; g.fill();
+  shape(4, 28); g.fillStyle = bg; g.fill();
   g.save(); g.clip(); g.translate(64, 64); g.globalAlpha = 0.16; g.fillStyle = shade(c1, 0.4);
   for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -90); g.lineTo(6, -90); g.closePath(); g.fill(); }
   g.restore();
   const ring = g.createLinearGradient(0, 0, 128, 128); ring.addColorStop(0, '#fff3c0'); ring.addColorStop(0.5, '#d9a24a'); ring.addColorStop(1, '#6a4416');
-  roundRect(g, 4, 4, 120, 120, 28); g.lineWidth = 6; g.strokeStyle = ring; g.stroke();
-  roundRect(g, 10, 10, 108, 108, 22); g.lineWidth = 2; g.strokeStyle = rgba(c1, 0.8); g.stroke();
+  shape(4, 28); g.lineWidth = 6; g.strokeStyle = ring; g.stroke();
+  shape(10, 22); g.lineWidth = 2; g.strokeStyle = rgba(c1, 0.8); g.stroke();
   g.translate(64, 64);
   g.lineCap = 'round'; g.lineJoin = 'round';
   const glyph = {
@@ -166,7 +167,7 @@ export function skillIcon(heroId, sk) {
     g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.globalAlpha = 0.9; glyph(); g.restore();
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  roundRect(g, 8, 8, 112, 112, 22); g.save(); g.clip();
+  shape(8, 22); g.save(); g.clip();
   const gloss = g.createLinearGradient(0, 8, 0, 64); gloss.addColorStop(0, 'rgba(255,255,255,.22)'); gloss.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gloss; g.beginPath(); g.ellipse(64, 20, 70, 40, 0, 0, Math.PI * 2); g.fill(); g.restore();
   const url = c.toDataURL();
@@ -174,6 +175,7 @@ export function skillIcon(heroId, sk) {
   return url;
 }
 
+export const skillIconRound = (heroId, sk) => skillIcon(heroId, sk, true);
 export function currencyIcons() {
   const mk = (draw) => { const [c, g] = cv(64); draw(g); return c.toDataURL(); };
   ICON.gold = mk((g) => { const r = g.createRadialGradient(24, 22, 2, 32, 32, 30); r.addColorStop(0, '#fff6b0'); r.addColorStop(0.5, '#ffc21a'); r.addColorStop(1, '#a86a00'); g.fillStyle = r; g.beginPath(); g.arc(32, 32, 26, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#7a4a00'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#a86a00'; g.font = 'bold 28px serif'; g.textAlign = 'center'; g.fillText('✦', 32, 42); });

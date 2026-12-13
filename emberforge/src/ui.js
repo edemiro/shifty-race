@@ -5,7 +5,7 @@ import { GRAB_PETS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed, WINGS, SPECIALS, BOOSTS, UNIQUES, PLAYER_NAMES } from './data.js';
 import { wingTexture, HALF } from './world.js';
 import { SVG } from './svg.js';
-import { ICON, gearIcon, rarityBg, skillIcon, eggIcon, charmIcon } from './icons.js';
+import { ICON, gearIcon, rarityBg, skillIcon, skillIconRound, eggIcon, charmIcon } from './icons.js';
 import { sfx, setMusic, setSfx, playMusic } from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -64,11 +64,12 @@ export class UI {
         <div class="hud-tr">
           <div class="wallet"><span data-w="gold"></span><button data-w="diamonds" data-a="shop"></button><button data-w="bag" data-a="tab:bag"></button></div>
           <div class="hud-tr-row">
-            <div class="hud-btns"><button class="hbtn shop" data-a="shop" aria-label="shop">${SVG.gem}</button><button class="hbtn" data-a="bigmap" aria-label="map">${SVG.map}</button><button class="hbtn" data-a="settings" aria-label="settings">${SVG.gear}</button></div>
+            <div class="hud-btns"><button class="hbtn shop" data-a="shop" aria-label="shop">${SVG.gem}</button><button class="hbtn" data-a="bigmap" aria-label="map">${SVG.map}</button><button class="hbtn quest" data-a="quests" aria-label="quests">${SVG.quest}<i class="qdot" hidden></i></button><button class="hbtn" data-a="settings" aria-label="settings">${SVG.gear}</button></div>
             <div class="mm-wrap"><button class="mm-frame" data-a="bigmap" aria-label="map"><canvas class="minimap" width="220" height="220"></canvas><i class="mm-n">N</i></button>
               <button class="mm-mini" data-a="camReset" aria-label="camera">${SVG.cam}</button>
               <span class="mm-label"></span><span class="mm-xy"></span></div>
           </div>
+          <button class="qtrack" data-a="quests"></button>
         </div>
         <div class="hud-bl"><button class="range-chip" data-a="cycleRange"></button><button class="auto-btn" data-a="autohunt"><b>⚔</b><span>${t('autoHunt')}</span><small></small></button></div>
         <div class="lootlog"></div>
@@ -78,7 +79,7 @@ export class UI {
         <div class="death" hidden><div>${t('defeated')}</div><small>${t('respawning')}</small></div>
       </div>
       <div id="panel"><button class="panel-handle" data-a="expand" aria-label="expand">${SVG.expand}</button><div class="panel-body"></div>
-        <nav class="tabbar">${['hero', 'bag', 'skills', 'pet', 'map', 'quests'].map((k) => `<button data-tab="${k}"><span class="ti ti-${k}"></span><span>${t(k)}</span><i class="badge" hidden></i></button>`).join('')}</nav>
+        <nav class="tabbar">${['hero', 'bag', 'skills', 'pet'].map((k) => `<button data-tab="${k}"><span class="ti ti-${k}"></span><span>${t(k)}</span><i class="badge" hidden></i></button>`).join('')}</nav>
       </div>
       <div id="modal"></div>`;
     this.worldEl = $('#world'); this.panel = $('#panel'); this.body = $('.panel-body');
@@ -116,6 +117,7 @@ export class UI {
     expand() { this.expanded = !this.expanded; this.layout(); },
     settings() { this.settingsModal(); },
     shop(tab) { this.shopModal(tab || this.shopTab || 'costume'); sfx('click'); },
+    quests() { this.questModal(); sfx('click'); },
     attack() { if (this.world.attackNearest()) sfx('click'); },
     bigmap() { this.bigMap(); sfx('click'); },
     mapWalk(arg) { const [x, z] = arg.split(',').map(Number); this.closeModal(); this.world.walkTo(x, z); },
@@ -174,8 +176,8 @@ export class UI {
     cam(n) { this.world.camPreset(+n); this.refreshTab(); },
     camReset() { this.world.resetCamera(); sfx('click'); },
     range(n) { G.st().autoRange = +n; G.save(); this.refreshTab(); this.renderAutoBtn(); },
-    claimMain() { if (G.claimMain()) { sfx('chest'); this.refreshTab(); this.refreshWallet(); } },
-    claimDaily(id) { if (G.claimDaily(id)) { sfx('chest'); this.refreshTab(); this.refreshWallet(); } },
+    claimMain() { if (G.claimMain()) { sfx('chest'); this.refreshTab(); this.refreshWallet(); if (this.modal.querySelector('.questbox')) this.questModal(); } },
+    claimDaily(id) { if (G.claimDaily(id)) { sfx('chest'); this.refreshTab(); this.refreshWallet(); if (this.modal.querySelector('.questbox')) this.questModal(); } },
     close() { this.closeModal(); },
   };
   findItem(id) {
@@ -198,13 +200,14 @@ export class UI {
     this.renderSkillbar();
     this.renderAutoBtn();
     this.refreshWallet();
+    setTimeout(() => { this.drawMinimap(); this.updateQuestTrack(); }, 0);
   }
   renderAutoBtn() { $('small', this.autoBtn).textContent = this.world.hero && this.world.hero.auto ? 'ON' : ''; const c = $('.range-chip', this.root); if (c) c.textContent = `◎ ${G.st().autoRange}m`; }
   renderSkillbar() {
     const bar = G.H().bar;
     const sks = G.heroSkills();
     this.skillbar.innerHTML = [0, 1, 2, 3, 4].map((i) => { const id = bar[i]; const sk = id && sks.find((s) => s.id === id);
-      return sk ? `<button class="sk s${i}" data-i="${i}" data-a="cast:${id}"><img src="${skillIcon(G.st().hero, sk)}" alt=""><i class="cd"></i><em></em></button>` : `<button class="sk empty s${i}" data-a="tab:skills">${SVG.plus}</button>`; }).join('');
+      return sk ? `<button class="sk s${i}" data-i="${i}" data-a="cast:${id}"><img src="${skillIconRound(G.st().hero, sk)}" alt=""><i class="cd"></i><em></em><b class="ring"></b></button>` : `<button class="sk empty s${i}" data-a="tab:skills">${SVG.plus}</button>`; }).join('');
     $('.auto-skill').classList.toggle('on', G.H().auto);
     this.skBtns = [...this.skillbar.querySelectorAll('.sk:not(.empty)')].map((b) => ({ b, id: bar[+b.dataset.i], cd: b.querySelector('.cd'), em: b.querySelector('em') }));
   }
@@ -257,7 +260,7 @@ export class UI {
       else if (s.em.textContent) { s.cd.style.background = 'none'; s.em.textContent = ''; }
     }
     this.frameN = (this.frameN || 0) + 1;
-    if (this.frameN % 20 === 0) this.fakeNoticeTick();
+    if (this.frameN % 20 === 0) { this.fakeNoticeTick(); this.updateQuestTrack(); }
     if (this.frameN % 20 === 0) { this.refreshWallet(); this.drawMinimap();  }
   }
   drawMinimapBase() { this.mmBase = null; }
@@ -308,6 +311,20 @@ export class UI {
     const msg = kind === 'boost' ? (tr ? 'Etkinleştirildi' : 'Activated') : kind === 'grab' ? (tr ? 'Yanında, eşyaları toplayacak' : 'Now following you and collecting loot') : (tr ? 'Satın alındı ve kuşanıldı' : 'Purchased and equipped');
     this.openModal(`<div class="buybox done"><div class="bb-ok">${SVG.check}</div><div class="bb-prev">${this.previewOf(kind, d)}</div><h3>${esc(L(d))}</h3><p class="good">${msg}</p>
       <div class="btns"><button class="btn ghost" data-a="shop:${kind}">${tr ? 'Mağazaya dön' : 'Back to shop'}</button><button class="btn gold" data-a="close">${tr ? 'Tamam' : 'OK'}</button></div></div>`, 'pop');
+  }
+  questModal() {
+    const tr = G.st().lang === 'tr';
+    this.openModal(`<div class="questbox"><div class="bm-head"><h3>📜 ${tr ? 'Görevler' : 'Quests'}</h3><button class="bm-x" data-a="close" aria-label="close">${SVG.close}</button></div>${this.tabQuests()}</div>`, 'quest-ov');
+  }
+  updateQuestTrack() {
+    const el = $('.qtrack', this.root); if (!el) return;
+    const S = G.st(), q = G.mainQuest(), tr = S.lang === 'tr';
+    const [a, b] = G.mainQuestProgress();
+    const ready = (q && a >= b) || DAILY.some((d) => !S.daily.claimed[d.id] && (S.daily.prog[d.stat] || 0) >= d.goal);
+    const html = q ? `<b>${tr ? 'Ana görev' : 'Main quest'}${ready ? ' <i>!</i>' : ''}</b><span>${esc(L(q))}</span><em style="--p:${Math.min(100, (a / b) * 100)}%">${Math.min(a, b)}/${b}</em>` : `<b>${tr ? 'Görevler' : 'Quests'}</b>`;
+    if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    el.classList.toggle('ready', !!ready);
+    const dot = $('.hbtn.quest .qdot', this.root); if (dot) dot.hidden = !ready;
   }
   tpCost() { return 20 + G.st().level * 4; }
   bigMap() {
