@@ -76,11 +76,12 @@ function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = quality() !== 'low';
-  renderer.shadowMap.type = quality() === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  const applyPR = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality() === 'high' ? 2 : quality() === 'low' ? 1 : 1.5));
+  renderer.shadowMap.type = quality() === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  const applyPR = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality() === 'high' ? 2 : quality() === 'low' ? 1 : 1.35));
   applyPR();
   const overlay = document.createElement('canvas');
   const world = new World(renderer, overlay);
+  world.setTier(quality());
   world.setupPost(quality() !== 'low');
   const app = new UI(world);
   app.onQuality = () => { applyPR(); app.layout(); };
@@ -94,10 +95,15 @@ function start() {
   if (window.visualViewport) visualViewport.addEventListener('resize', refit);
   for (const ms of [60, 400, 1200, 3000]) setTimeout(refit, ms);
   if (S.giftPending) { const n = S.giftPending; delete S.giftPending; G.save(true); setTimeout(() => app.giftModal(n), 900); }
-  let last = performance.now();
+  // frame cap: phones default to 30 fps (half the GPU work and heat); 60 can be picked in settings
+  const frameGap = () => { const f = S.fps || 'auto'; return f === '60' || f === 60 || (f === 'auto' && !isPhone) ? 0 : 1 / 30; };
+  let last = performance.now(), acc = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    acc += Math.max(0, (now - last) / 1000); last = now;
+    const gap = frameGap();
+    if (gap && acc < gap - 0.006) return;
+    const dt = Math.min(0.05, acc); acc = 0;
     world.update(dt);
     world.render();
     app.frame();

@@ -583,3 +583,10 @@ body.short-world .qtrack { display: none; }
 .loading { background: radial-gradient(ellipse at 50% 108%, rgba(255,120,40,.4), transparent 55%), radial-gradient(ellipse at 50% 35%, #3a2244, #0a060e 75%); }
 .loading h1 { font-size: clamp(34px, 10vw, 52px); letter-spacing: .1em; filter: drop-shadow(0 0 18px rgba(255,140,40,.55)); }
 .loading .sub { margin: 0 0 14px; font-family: var(--title); letter-spacing: .3em; color: #d9c6a8; font-size: 12px; }
+/* v13: loading screen centring (letter-spacing adds trailing space; xp bar margin overrode auto) */
+.loading { place-items: center; }
+.loading > * { margin-left: auto; margin-right: auto; }
+.loading h1 { padding-left: .1em; }
+.loading .sub { padding-left: .3em; }
+.loading .bar.xp.big { width: min(240px, 64vw); margin: 10px auto 8px; }
+.logo h1 { padding-left: .1em; } .logo p { padding-left: .22em; }

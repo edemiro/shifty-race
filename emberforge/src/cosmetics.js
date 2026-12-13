@@ -85,7 +85,7 @@ export class Showcase {
     this.canvas.className = 'stage';
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.setPixelRatio(Math.min(1.75, window.devicePixelRatio || 1));
     this.r = r;
     const s = new THREE.Scene();
     const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
@@ -131,7 +131,8 @@ export class Showcase {
     const loop = () => {
       if (!this.canvas.isConnected) { this.raf = null; return; }
       this.raf = requestAnimationFrame(loop);
-      const now = performance.now(); const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+      const now = performance.now(); if (now - this.last < 30) return; // 30 fps is plenty for a turntable
+      const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
       const t = (PAT_TIME.value = performance.now() / 1000);
       this.resize();
       if (this.obj) {

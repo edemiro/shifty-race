@@ -709,7 +709,8 @@ export class UI {
       <div class="set"><span>${t('language')}</span>${seg('lang', [['en', 'English'], ['tr', 'Türkçe']])}</div>
       <div class="set"><span>${t('music')}</span>${seg('music', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('sound')}</span>${seg('sfx', [[true, 'On'], [false, 'Off']])}</div>
-      <div class="set"><span>${t('graphics')}</span>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['high', 'High']])}</div>
+      <div class="set"><span>${t('graphics')}<br><small class="muted">${S.lang === 'tr' ? 'Değişiklik oyunu yeniden açınca tam uygulanır' : 'Fully applies after reopening the game'}</small></span>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['high', 'High']])}</div>
+      <div class="set"><span>FPS<br><small class="muted">${S.lang === 'tr' ? '30 = serin & pil dostu · 60 = daha akıcı' : '30 = cooler & saves battery · 60 = smoother'}</small></span>${seg('fps', [['auto', 'Auto'], ['30', '30'], ['60', '60']])}</div>
       <div class="set"><span>${S.lang === 'tr' ? 'Tam ekran düzeltmesi' : 'Full-screen fix'}<br><small class="muted">${S.lang === 'tr' ? 'Altta boş şerit kalırsa dene' : 'Try if a strip stays empty at the bottom'}</small></span>${seg('fullfix', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('resetProgress')}</span><button class="btn sm" data-reset>${t('resetProgress')}</button></div>
       <p class="small muted diag">${window.__viewportInfo ? esc(window.__viewportInfo()) : ''}</p>
@@ -751,7 +752,7 @@ export function titleScreen(onStart, onHero) {
       <button class="btn gold big ts-go" data-go>${tr ? 'OYUNA BAŞLA' : 'ENTER THE REALM'} ▶</button>
       <div class="ts-row"><button class="btn ghost sm" data-hero>${tr ? 'Kahraman değiştir' : 'Change hero'}</button>
         <div class="seg">${[['en', 'EN'], ['tr', 'TR']].map(([v, l]) => `<button class="${S.lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div></div>
-      <p class="ts-foot">v12 · Ejder Yolu</p></div></div>`;
+      <p class="ts-foot">v13 · Ejder Yolu</p></div></div>`;
     stageShow(root.querySelector('.ts-slot'), S.hero, { skin: SKINS.find((x) => x.id === h.skin), wing: WINGS.find((x) => x.id === h.wing), special: G.specialDef(h.equip.weapon) });
   };
   render();

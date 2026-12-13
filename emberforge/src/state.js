@@ -14,7 +14,7 @@ function fresh() {
   const heroes = {};
   for (const id of HERO_IDS) heroes[id] = heroBlank();
   return {
-    v: 1, lang: 'en', music: true, sfx: true, quality: 'auto',
+    v: 1, lang: 'en', music: true, sfx: true, quality: 'auto', fps: 'auto',
     hero: null, level: 0, exp: 0, heroes, bag: [], nextId: 1,
     gold: 300, diamonds: 30, iron: 0, ore: 0, hammers: 20, hammerT: Date.now(),
     forge: { lvl: 1, auto: false, autoSell: true, pity: 0 },
@@ -36,6 +36,7 @@ export function load() {
   for (const id of HERO_IDS) S.heroes[id] = Object.assign(heroBlank(), S.heroes[id] || {});
   if (S.daily.day !== today()) S.daily = { day: today(), prog: {}, claimed: {} };
   if (![20, 50, 100].includes(S.autoRange)) S.autoRange = 20;
+  if (!S.fps) S.fps = 'auto';
   if (!S.grab || !S.grab.owned) S.grab = { owned: ['apprentice'], active: 'apprentice' };
   if (!S.lootAuto) S.lootAuto = { equip: true, sell: !!(S.forge && S.forge.autoSell) };
   S.stats.loot ||= 0;

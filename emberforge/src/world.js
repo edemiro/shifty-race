@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
 import { createAnimal } from 'procedural-animals';
+import { NavGrid } from './nav.js';
 import { dressCharacter, PAT_TIME, wingMeshes, placeWing, flapWings } from './cosmetics.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
@@ -17,7 +18,7 @@ import { sfx } from './audio.js';
 import { foliage, Ambient, campfire, pond, skyMaterial } from './scenery.js';
 
 export const HALF = 115; // playable half-size
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
 const L2 = (o) => (o ? o[G.st().lang] || o.en : '');
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -283,10 +284,16 @@ export class World {
     this.scene.add(this.sky);
   }
 
+  // 'high' (desktop) or 'med'/'low' (phones): drives MSAA, bloom size, shadow map and animal fur detail
+  setTier(tier) {
+    this.tier = tier;
+    const size = tier === 'high' ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+  }
   setupPost(enabled) {
     this.composer = null;
     if (!enabled) return;
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.tier === 'high' ? 4 : 2 });
     const c = new EffectComposer(this.r, rt);
     c.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.55, 0.92);
@@ -298,7 +305,7 @@ export class World {
   }
   resize(w, h) {
     this.viewW = w; this.viewH = h;
-    if (this.composer) { this.composer.setSize(w, h); this.bloom.resolution.set(w / 2, h / 2); }
+    if (this.composer) { this.composer.setSize(w, h); const k = this.tier === 'high' ? 2 : 3; this.bloom.resolution.set(w / k, h / k); }
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 50 : 40;
     this.camera.updateProjectionMatrix();
@@ -540,6 +547,7 @@ export class World {
     this.spawnMob(region.boss, region.max, 'boss', this.arena.clone());
     // unique monsters: two are out at once, the rest show up over time
     this.uniques = (UNIQUES[region.id] || []).map((u, i) => ({ def: u, mob: null, at: this.t + (i < 2 || u[0].startsWith('beast:') ? 1 + i * 4 : 50 + i * 45 + Math.random() * 60) }));
+    this.nav = new NavGrid(HALF, this.colliders, 0.62);
     // place hero
     this.respawnHero(true);
     this.emit('region', region);
@@ -585,8 +593,9 @@ export class World {
     }
     this.scene.add(obj);
     this.mobs.push(mob);
-    this.spawnBeast(spec, sc, home, kind === 'unique' ? 'medium' : kind === 'elite' ? 'low' : 'crowd').then((b) => {
+    this.spawnBeast(spec, sc, home, kind === 'unique' ? (this.tier === 'high' ? 'medium' : 'low') : 'crowd').then((b) => {
       if (mob.removed || !this.mobs.includes(mob)) { b.a.dispose(); return; }
+      b.a.setLod(kind === 'normal' ? 2 : 1);
       mob.beast = b; obj.add(b.group);
     }).catch((e) => console.warn('beast', e));
     return mob;
@@ -833,7 +842,7 @@ export class World {
     const h = this.hero;
     const pos = this.grab ? this.grab.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(-1.5, 0, 1.2));
     let b;
-    try { b = await this.spawnBeast(def, this.beastScale(def, 1.05), pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
+    try { b = await this.spawnBeast(def, this.beastScale(def, 1.05), pos, this.tier === 'high' ? 'low' : 'crowd'); } catch (e) { console.warn('grab pet', e); return; }
     if (token !== this.grabToken) { b.a.dispose(); return; }
     this.removeGrab();
     this.scene.add(b.group);
@@ -842,19 +851,57 @@ export class World {
     this.grab = { def, b, fx, pos, vel: new THREE.Vector3(), yaw: 0, target: null };
   }
   removeGrab() { if (this.grab) { this.scene.remove(this.grab.b.group); this.scene.remove(this.grab.fx); this.grab.b.a.dispose(); this.grab = null; } }
+  // Collector pet: sprints to every drop around you (much faster than you), vacuums items within
+  // ~1.8 m, blinks to far drops, routes around obstacles, and otherwise trots at your side.
   updateGrab(dt) {
     const p = this.grab, h = this.hero;
     if (!p || !h) return;
+    const R = p.def.radius + 14;
     if (p.target && !this.drops.includes(p.target)) p.target = null;
-    if (!p.target) {
-      let best = null, bd = p.def.radius * p.def.radius;
-      for (const d of this.drops) { const dd = (d.pos.x - h.pos.x) ** 2 + (d.pos.z - h.pos.z) ** 2; if (dd < bd) { bd = dd; best = d; } }
+    if (!p.target || (p.retarget || 0) < this.t) {
+      p.retarget = this.t + 0.5;
+      let best = p.target, bd = p.target ? Math.hypot(p.target.pos.x - p.pos.x, p.target.pos.z - p.pos.z) : Infinity;
+      for (const d of this.drops) {
+        const dh = Math.hypot(d.pos.x - h.pos.x, d.pos.z - h.pos.z), dp = Math.hypot(d.pos.x - p.pos.x, d.pos.z - p.pos.z);
+        if (dh > R && dp > p.def.radius) continue;
+        if (dp < bd) { bd = dp; best = d; }
+      }
       p.target = best;
     }
-    const speed = Math.min(8.5, 4.5 + p.def.speed * 0.25);
-    const goal = p.target ? p.target.pos : tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.8, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.8);
-    if (p.target && Math.hypot(p.target.pos.x - p.pos.x, p.target.pos.z - p.pos.z) < 0.7) this.collect(p.target, 'pet');
-    this.steerBeast(p, dt, goal, p.target ? speed : Math.min(speed, 5.5));
+    // vacuum: everything close to the pet flies in
+    for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; if (Math.hypot(d.pos.x - p.pos.x, d.pos.z - p.pos.z) < 1.8) this.collect(d, 'pet'); }
+    if (p.target && !this.drops.includes(p.target)) p.target = null;
+    const prev = (p.prevPos ||= new THREE.Vector3()).copy(p.pos);
+    let goal, speed;
+    if (p.target) {
+      goal = p.target.pos; speed = 6 + p.def.speed; // 14 … 22 m/s
+      const far = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z);
+      if (far > 18) { // blink
+        this.vfx.ring(p.pos, p.def.emissive, 1.4, 0.4);
+        p.pos.set(goal.x + 1, 0, goal.z + 1); this.collide(p.pos, 0.45); prev.copy(p.pos); p.path = null;
+        this.vfx.ring(p.pos, p.def.emissive, 1.4, 0.4);
+      }
+    } else {
+      goal = tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.8, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.8);
+      speed = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z) > 4 ? 9 : 5.5;
+      if (Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z) > 28) { p.pos.copy(goal); prev.copy(goal); p.path = null; }
+    }
+    const d = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z);
+    if (d > 0.3) {
+      const [wx, wz] = this.navStep(p, goal.x, goal.z);
+      const dx = wx - p.pos.x, dz = wz - p.pos.z, dw = Math.max(1e-4, Math.hypot(dx, dz));
+      const st = Math.min(Math.max(dw, 0.05), speed * dt);
+      p.pos.x += (dx / dw) * st; p.pos.z += (dz / dw) * st; p.yaw = Math.atan2(dx, dz);
+    }
+    this.collide(p.pos, 0.45);
+    const S = p.b.scale;
+    p.vel.subVectors(p.pos, prev).divideScalar(Math.max(1e-3, dt) * S);
+    p.b.a.follow(tmp3.copy(p.pos).divideScalar(S), p.vel, { heading: p.yaw });
+    p.b.a.update(dt);
+    if (p.fx) {
+      p.fx.position.set(p.pos.x, 0, p.pos.z); p.fx.userData.ring.rotation.z += dt * 0.8;
+      p.fx.userData.motes.forEach((sp, i) => { const ang = this.t * 1.5 + i * 1.1; sp.position.set(Math.cos(ang) * 0.9, 0.6 + Math.sin(this.t * 2 + i) * 0.3, Math.sin(ang) * 0.9); sp.material.opacity = 0.45 + 0.45 * Math.sin(this.t * 4 + i); });
+    }
   }
 
   // ---------------------------------------------------------------- pet
@@ -867,7 +914,7 @@ export class World {
     const scale = this.beastScale(ap.def, 1.75 * stage.scale);
     const pos = this.pet ? this.pet.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(1.5, 0, 1.5));
     let b;
-    try { b = await this.spawnBeast(ap.def, scale, pos, 'medium'); } catch (e) { console.warn('pet', e); return; }
+    try { b = await this.spawnBeast(ap.def, scale, pos, this.tier === 'high' ? 'medium' : 'low'); } catch (e) { console.warn('pet', e); return; }
     if (token !== this.petToken) { b.a.dispose(); return; }
     this.removePet();
     this.scene.add(b.group);
@@ -997,11 +1044,40 @@ export class World {
     return best;
   }
   // auto-hunt: nearest sensible monster to the hero inside the hunting circle
+  // next point to walk to on the way to (gx, gz): straight if nothing is in the way, else along an A* path
+  navStep(h, gx, gz) {
+    const nav = this.nav;
+    if (!nav || nav.clear(h.pos.x, h.pos.z, gx, gz)) { h.path = null; return [gx, gz]; }
+    if (!h.path || !h.pathGoal || Math.hypot(h.pathGoal[0] - gx, h.pathGoal[1] - gz) > 2 || this.t > h.pathT) {
+      h.path = nav.path(h.pos.x, h.pos.z, gx, gz); h.pathGoal = [gx, gz]; h.pathT = this.t + 1.5;
+    }
+    const P = h.path;
+    if (!P || !P.length) return [gx, gz];
+    while (P.length > 1 && Math.hypot(P[0][0] - h.pos.x, P[0][1] - h.pos.z) < 0.7) P.shift();
+    if (P.length > 1 && nav.clear(h.pos.x, h.pos.z, P[1][0], P[1][1])) P.shift();
+    return P[0];
+  }
+  // walking but not getting anywhere: re-plan; for auto hunt, give up on that target for a while
+  stuckCheck(h, moving) {
+    if (!moving) { h.stuckN = 0; h.stuckAt = null; return; }
+    if (!h.stuckAt) { h.stuckAt = h.pos.clone(); h.stuckT = this.t + 0.8; return; }
+    if (this.t < h.stuckT) return;
+    if (h.pos.distanceTo(h.stuckAt) < 0.35) {
+      h.path = null; h.stuckN = (h.stuckN || 0) + 1;
+      if (h.stuckN >= 3 && h.auto) {
+        if (h.target) { h.target.skipUntil = this.t + 10; this.setTarget(null); }
+        if (h.roamTo) { h.roamTo = null; h.moveTo = null; }
+        h.stuckN = 0;
+      }
+    } else h.stuckN = 0;
+    h.stuckAt.copy(h.pos); h.stuckT = this.t + 0.8;
+  }
   autoPick() {
     const h = this.hero, S = G.st(), R = S.autoRange;
     let best = null, bd = Infinity;
     for (const m of this.mobs) {
       if (m.state === 'dead' || !h.anchor) continue;
+      if (m.skipUntil > this.t && !(m.aggro && m.pos.distanceTo(h.pos) < 4)) continue;
       if ((m.pos.x - h.anchor.x) ** 2 + (m.pos.z - h.anchor.z) ** 2 > R * R) continue;
       const fighting = m.aggro && m.pos.distanceTo(h.pos) < 10;
       if (!fighting && m.lvl > S.level + ((m.kind === 'unique' || m.kind === 'boss') ? 1 : 3)) continue;
@@ -1335,8 +1411,9 @@ export class World {
       const d = Math.hypot(t.pos.x - h.pos.x, t.pos.z - h.pos.z);
       const reach = (h.def.melee ? h.def.reach : h.def.reach) + t.radius;
       if (d > reach) {
-        const a = Math.atan2(t.pos.x - h.pos.x, t.pos.z - h.pos.z);
-        h.yaw = a; h.pos.x += Math.sin(a) * speed * dt; h.pos.z += Math.cos(a) * speed * dt; moving = true;
+        const [wx, wz] = this.navStep(h, t.pos.x, t.pos.z);
+        const a = Math.atan2(wx - h.pos.x, wz - h.pos.z), st = Math.min(speed * dt, Math.max(0.05, Math.hypot(wx - h.pos.x, wz - h.pos.z)));
+        h.yaw = a; h.pos.x += Math.sin(a) * st; h.pos.z += Math.cos(a) * st; moving = true;
       } else {
         h.yaw += angDiff(h.yaw, Math.atan2(t.pos.x - h.pos.x, t.pos.z - h.pos.z)) * Math.min(1, dt * 12);
         h.atkT -= dt;
@@ -1357,15 +1434,19 @@ export class World {
       }
     } else if (h.moveTo) {
       const d = Math.hypot(h.moveTo.x - h.pos.x, h.moveTo.z - h.pos.z);
-      if (d > 0.35) {
-        const a = Math.atan2(h.moveTo.x - h.pos.x, h.moveTo.z - h.pos.z);
-        h.yaw = a; const st = Math.min(d, speed * dt); h.pos.x += Math.sin(a) * st; h.pos.z += Math.cos(a) * st; moving = true;
+      // a spot right next to (or inside) an obstacle can't be reached exactly: close enough is fine
+      const near = this.nav && this.nav.blockedAt(h.moveTo.x, h.moveTo.z) ? 1.3 : 0.35;
+      if (d > near && !(h.stuckN >= 2 && d < 2.5)) {
+        const [wx, wz] = this.navStep(h, h.moveTo.x, h.moveTo.z);
+        const a = Math.atan2(wx - h.pos.x, wz - h.pos.z);
+        h.yaw = a; const st = Math.min(Math.max(0.05, Math.hypot(wx - h.pos.x, wz - h.pos.z)), speed * dt); h.pos.x += Math.sin(a) * st; h.pos.z += Math.cos(a) * st; moving = true;
       } else {
         h.moveTo = null;
         if (h.chest) { this.openChest(h.chest); h.chest = null; }
       }
     }
     this.collide(h.pos, h.radius);
+    this.stuckCheck(h, moving && !this.joy && !h.dash);
     // walk-in chest opening
     for (const c of this.chests) if (c.obj.visible && Math.hypot(c.x - h.pos.x, c.z - h.pos.z) < 1.8) this.openChest(c);
     // animation state
@@ -1408,12 +1489,25 @@ export class World {
     this.emit('chest', { gold, ore, dia });
     G.save();
   }
+  // what the camera actually sees: mobs off screen are hidden and animate at a lower rate
+  inView(p, r) { this._sph ||= new THREE.Sphere(); this._sph.center.set(p.x, 1, p.z); this._sph.radius = r; return this._frus.intersectsSphere(this._sph); }
+  animStep(m, dt, onScreen, dist) {
+    const every = !onScreen ? 6 : dist > 22 ? 2 : 1;
+    m.animAcc = (m.animAcc || 0) + dt;
+    if (((this.frameNo + (m.animSlot ??= Math.floor(Math.random() * 6))) % every) !== 0) return 0;
+    const d = m.animAcc; m.animAcc = 0; return Math.min(d, 0.25);
+  }
   updateMobs(dt) {
     const h = this.hero;
+    this.frameNo = (this.frameNo || 0) + 1;
+    this._frus ||= new THREE.Frustum(); this._pm ||= new THREE.Matrix4();
+    this.camera.updateMatrixWorld(); this._pm.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this._frus.setFromProjectionMatrix(this._pm);
     for (const m of this.mobs) {
       const dHero = h ? Math.hypot(m.pos.x - h.pos.x, m.pos.z - h.pos.z) : 999;
       const near = dHero < 48;
-      m.obj.visible = near || m.kind === 'boss';
+      m.onScreen = (near || m.kind === 'boss') && this.inView(m.pos, (m.height || 2) + 1.5);
+      m.obj.visible = m.onScreen;
+      if (m.fx) m.fx.visible = m.onScreen;
       if (m.kind === 'unique' && m.state === 'dead' && m.deadT > 6) { this.scene.remove(m.obj); if (m.fx) this.scene.remove(m.fx); if (m.beast) { m.beast.a.dispose(); m.beast = null; } m.removed = true; continue; }
       if (m.kind === 'unique' && m.state !== 'dead' && !m.aggro) {
         // uniques wander the whole region
@@ -1428,7 +1522,7 @@ export class World {
           m.actor.play('Spawn_Ground', { once: true, fade: 0 }); m.obj.visible = near;
           this.vfx.ring(m.pos, this.region.glow, 2, 0.6);
         }
-        if (near) { m.actor.update(dt); if (m.beast) m.beast.a.update(dt); }
+        if (near) { const ad = this.animStep(m, dt, m.onScreen, dHero); if (ad) { m.actor.update(ad); if (m.beast) m.beast.a.update(ad); } }
         continue;
       }
       if (!near && !m.aggro) continue;
@@ -1484,8 +1578,9 @@ export class World {
       if (m.isBeast) {
         m.obj.position.set(0, 0, 0);
         if (m.fx) m.fx.position.set(m.pos.x, 0, m.pos.z);
-        if (m.beast) { const S = m.beast.scale; tmp.subVectors(m.pos, m.prev).divideScalar(Math.max(1e-3, dt) * S); m.beast.a.follow(tmp2.copy(m.pos).divideScalar(S), tmp, { heading: m.yaw }); m.beast.a.update(dt); }
-        m.prev.copy(m.pos);
+        const ad = this.animStep(m, dt, m.onScreen, dHero);
+        if (m.beast && ad) { const S = m.beast.scale; tmp.subVectors(m.pos, m.prev).divideScalar(Math.max(1e-3, ad) * S); m.beast.a.follow(tmp2.copy(m.pos).divideScalar(S), tmp, { heading: m.yaw }); m.beast.a.update(ad); }
+        if (ad) m.prev.copy(m.pos);
       } else {
         m.obj.position.x = m.pos.x; m.obj.position.z = m.pos.z; m.obj.position.y = 0;
         m.obj.rotation.y += angDiff(m.obj.rotation.y, m.yaw) * Math.min(1, dt * 10);
@@ -1493,7 +1588,7 @@ export class World {
       if (m.flash > 0) { m.flash -= dt; for (const mm of m.obj.userData.meshes) { if (!mm.material.emissive) continue; mm.material.emissive.setRGB(1, 1, 1); mm.material.emissiveIntensity = m.flash > 0 ? 0.6 : (m.kind === 'unique' ? 0.3 : m.kind === 'boss' ? 0.22 : m.kind === 'elite' ? 0.14 : 0); if (m.flash <= 0 && m.kind !== 'normal') mm.material.emissive.copy(m.glow); } }
       if (m.ring) m.ring.rotation.z += dt;
       if (m.aura) m.aura.material.opacity = 0.4 + Math.sin(this.t * 3) * 0.15;
-      m.actor.update(dt);
+      if (!m.isBeast) { const ad = this.animStep(m, dt, m.onScreen, dHero); if (ad) m.actor.update(ad); } else m.actor.update(dt);
     }
     // separation between monsters
     for (let i = 0; i < this.mobs.length; i++) {
