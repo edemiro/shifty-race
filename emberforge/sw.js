@@ -1,5 +1,5 @@
 // Shifty Race service worker: offline play after first visit.
-const CACHE = 'emberforge-v3';
+const CACHE = 'emberforge-v4';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest'])).catch(() => {}));
   self.skipWaiting();
