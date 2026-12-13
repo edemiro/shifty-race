@@ -3,7 +3,8 @@ import * as G from './state.js';
 import { t } from './i18n.js';
 import { GRAB_PETS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed, WINGS, SPECIALS, BOOSTS, UNIQUES, PLAYER_NAMES } from './data.js';
-import { wingTexture } from './world.js';
+import { wingTexture, HALF } from './world.js';
+import { SVG } from './svg.js';
 import { ICON, gearIcon, rarityBg, skillIcon, eggIcon, charmIcon } from './icons.js';
 import { sfx, setMusic, setSfx, playMusic } from './audio.js';
 
@@ -63,17 +64,20 @@ export class UI {
         <div class="hud-tr">
           <div class="wallet"><span data-w="gold"></span><button data-w="diamonds" data-a="shop"></button><button data-w="bag" data-a="tab:bag"></button></div>
           <div class="hud-tr-row">
-            <div class="hud-btns"><button class="icon-btn" data-a="settings" aria-label="settings">⚙</button><button class="icon-btn shop-btn" data-a="shop" aria-label="shop"><img src="${ICON.diamond}" alt=""></button><button class="icon-btn" data-a="expand" aria-label="expand">⤢</button><button class="icon-btn cam-btn" data-a="camReset" aria-label="camera">⟲</button></div>
-            <div class="mm-wrap"><canvas class="minimap" width="220" height="220"></canvas><span class="mm-label"></span></div>
+            <div class="hud-btns"><button class="hbtn shop" data-a="shop" aria-label="shop">${SVG.gem}</button><button class="hbtn" data-a="bigmap" aria-label="map">${SVG.map}</button><button class="hbtn" data-a="settings" aria-label="settings">${SVG.gear}</button></div>
+            <div class="mm-wrap"><button class="mm-frame" data-a="bigmap" aria-label="map"><canvas class="minimap" width="220" height="220"></canvas><i class="mm-n">N</i></button>
+              <button class="mm-mini" data-a="camReset" aria-label="camera">${SVG.cam}</button>
+              <span class="mm-label"></span><span class="mm-xy"></span></div>
           </div>
         </div>
         <div class="hud-bl"><button class="range-chip" data-a="cycleRange"></button><button class="auto-btn" data-a="autohunt"><b>⚔</b><span>${t('autoHunt')}</span><small></small></button></div>
         <div class="lootlog"></div>
-        <div class="hud-br"><div class="skillbar"></div><button class="auto-skill" data-a="autoskill">AUTO</button></div>
+        <div class="hud-br"><div class="skillbar"></div><button class="atk-btn" data-a="attack" aria-label="attack">${SVG.sword}</button><button class="auto-skill" data-a="autoskill">AUTO</button></div>
+        <div class="expbar"><i></i><span></span></div>
         <div class="toasts"></div>
         <div class="death" hidden><div>${t('defeated')}</div><small>${t('respawning')}</small></div>
       </div>
-      <div id="panel"><div class="panel-body"></div>
+      <div id="panel"><button class="panel-handle" data-a="expand" aria-label="expand">${SVG.expand}</button><div class="panel-body"></div>
         <nav class="tabbar">${['hero', 'bag', 'skills', 'pet', 'map', 'quests'].map((k) => `<button data-tab="${k}"><span class="ti ti-${k}"></span><span>${t(k)}</span><i class="badge" hidden></i></button>`).join('')}</nav>
       </div>
       <div id="modal"></div>`;
@@ -110,7 +114,12 @@ export class UI {
     expand() { this.expanded = !this.expanded; this.layout(); },
     settings() { this.settingsModal(); },
     shop(tab) { this.shopModal(tab || this.shopTab || 'costume'); sfx('click'); },
-    shopBuy(arg) {
+    attack() { if (this.world.attackNearest()) sfx('click'); },
+    bigmap() { this.bigMap(); sfx('click'); },
+    mapWalk(arg) { const [x, z] = arg.split(',').map(Number); this.closeModal(); this.world.walkTo(x, z); },
+    mapTp(arg) { const [x, z] = arg.split(',').map(Number); const c = this.tpCost(); const S = G.st(); if (S.gold < c) { this.toast(t('notEnough'), 'bad'); return; } S.gold -= c; G.save(); this.closeModal(); this.world.teleport(x, z); this.refreshWallet(); },
+    buyOk(arg) { const [kind, id] = arg.split('~'); this.doBuy(kind, id); },
+    shopBuyRaw(arg) {
       const [kind, id] = arg.split('~');
       let ok = false;
       if (kind === 'costume') ok = G.buySkin(id);
@@ -123,7 +132,18 @@ export class UI {
       this.refreshWallet(); this.refreshTab(); this.shopModal(kind);
     },
     lootToggle(k) { const S = G.st(); S.lootAuto[k] = !S.lootAuto[k]; G.save(); this.refreshTab(); },
-    grab(id) { if (G.buyGrab(id)) { sfx('rare'); this.world.buildGrab(); this.refreshWallet(); this.refreshTab(); if (this.modal.innerHTML) this.shopModal('grab'); } else this.toast(t('notEnough'), 'bad'); },
+    grab(id) { if (!G.st().grab.owned.includes(id)) { this.actions.shopBuy.call(this, 'grab~' + id); return; } if (G.buyGrab(id)) { sfx('rare'); this.world.buildGrab(); this.refreshWallet(); this.refreshTab(); if (this.modal.innerHTML) this.shopModal('grab'); } else this.toast(t('notEnough'), 'bad'); },
+    shopBuy(arg) {
+      const [kind, id] = arg.split('~'); const S = G.st();
+      const def = this.shopDef(kind, id); if (!def) return;
+      const owned = kind === 'costume' ? S.skinsOwned.includes(id) : kind === 'wing' ? S.wingsOwned.includes(id) : kind === 'grab' ? S.grab.owned.includes(id) : false;
+      if (owned || !def.cost) { this.doBuy(kind, id, true); return; }
+      const after = S.diamonds - def.cost;
+      this.openModal(`<div class="buybox"><div class="bb-prev">${this.previewOf(kind, def)}</div><h3>${esc(L(def))}</h3><p class="muted small">${this.kindName(kind)}</p>
+        <div class="bb-price"><span>${S.lang === 'tr' ? 'Fiyat' : 'Price'}</span><b>${cur('diamond')}${fmt(def.cost)}</b></div>
+        <div class="bb-price"><span>${S.lang === 'tr' ? 'Kalan' : 'After'}</span><b class="${after < 0 ? 'bad' : ''}">${cur('diamond')}${fmt(Math.max(0, after))}</b></div>
+        <div class="btns"><button class="btn ghost" data-a="shop:${kind}">${S.lang === 'tr' ? 'Vazgeç' : 'Cancel'}</button><button class="btn gold" ${after < 0 ? 'disabled' : ''} data-a="buyOk:${kind}~${id}">${S.lang === 'tr' ? 'Satın al' : 'Buy'}</button></div></div>`, 'pop');
+    },
     cycleRange() { const S = G.st(); S.autoRange = S.autoRange === 20 ? 50 : S.autoRange === 50 ? 100 : 20; G.save(); this.renderAutoBtn(); if (this.world.hero && this.world.hero.auto) { this.world.hero.anchor = this.world.hero.pos.clone(); this.world.vfx.ring(this.world.hero.pos, '#ffd23f', Math.min(30, S.autoRange), 0.8); } if (this.tab === 'map') this.refreshTab(); sfx('click'); },
     autohunt() { this.world.toggleAuto(); sfx('click'); },
     autoskill() { const h = G.H(); h.auto = !h.auto; G.save(); this.renderSkillbar(); sfx('click'); },
@@ -147,7 +167,7 @@ export class UI {
     petActive(id) { G.st().pets.active = id; G.save(); this.world.buildPet(); this.world.refreshStats(); this.refreshTab(); },
     feed() { if (G.feedPet()) { sfx('coin'); this.world.buildPet(); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); },
     petGear(g) { if (G.upgradePetGear(g)) { sfx('forge'); this.world.refreshStats(); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); },
-    travel(id) { this.world.loadRegion(id); G.save(); this.refreshTab(); },
+    travel(id) { this.closeModal(); this.world.loadRegion(id); G.save(); this.refreshTab(); },
     find() { if (this.world.goFindTarget()) { if (innerWidth <= innerHeight) { this.expanded = true; this.layout(); } } },
     cam(n) { this.world.camPreset(+n); this.refreshTab(); },
     camReset() { this.world.resetCamera(); sfx('click'); },
@@ -181,10 +201,10 @@ export class UI {
   renderSkillbar() {
     const bar = G.H().bar;
     const sks = G.heroSkills();
-    this.skillbar.innerHTML = bar.map((id) => { const sk = sks.find((s) => s.id === id); return `<button class="sk" data-a="cast:${id}"><img src="${skillIcon(G.st().hero, sk)}" alt=""><i class="cd"></i><em></em></button>`; }).join('')
-      || `<button class="sk empty" data-a="tab:skills">+</button>`;
+    this.skillbar.innerHTML = [0, 1, 2, 3, 4].map((i) => { const id = bar[i]; const sk = id && sks.find((s) => s.id === id);
+      return sk ? `<button class="sk s${i}" data-i="${i}" data-a="cast:${id}"><img src="${skillIcon(G.st().hero, sk)}" alt=""><i class="cd"></i><em></em></button>` : `<button class="sk empty s${i}" data-a="tab:skills">${SVG.plus}</button>`; }).join('');
     $('.auto-skill').classList.toggle('on', G.H().auto);
-    this.skBtns = [...this.skillbar.querySelectorAll('.sk:not(.empty)')].map((b, i) => ({ b, id: bar[i], cd: b.querySelector('.cd'), em: b.querySelector('em') }));
+    this.skBtns = [...this.skillbar.querySelectorAll('.sk:not(.empty)')].map((b) => ({ b, id: bar[+b.dataset.i], cd: b.querySelector('.cd'), em: b.querySelector('em') }));
   }
   refreshWallet() {
     const S = G.st();
@@ -216,6 +236,10 @@ export class UI {
     hp.lastElementChild.textContent = `${fmt(h.hp)} / ${fmt(h.maxHp)}`;
     this.heroCard.querySelector('.xp i').style.width = `${Math.min(100, (S.exp / expNeed(S.level)) * 100)}%`;
     this.heroCard.querySelector('.lvb').textContent = S.level;
+    if (!this.expEl) this.expEl = $('.expbar', this.root);
+    const ep = Math.min(1, S.exp / expNeed(S.level));
+    this.expEl.firstElementChild.style.width = `${ep * 100}%`;
+    if (this.frameN % 10 === 0) this.expEl.lastElementChild.textContent = `Lv ${S.level} · EXP ${(ep * 100).toFixed(2)}%`;
     if (this.target) {
       const m = this.target;
       const f = $('.target-frame');
@@ -250,9 +274,77 @@ export class UI {
     for (const m of w.mobs) { if (m.state === 'dead') continue; const [x, y] = P(m.pos.x, m.pos.z); if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue; g.fillStyle = m.kind === 'unique' ? '#ff6ad5' : m.kind === 'boss' ? '#ff3b6a' : m.kind === 'elite' ? '#ffae2b' : '#ff6a6a'; g.beginPath(); g.arc(x, y, m.kind === 'boss' || m.kind === 'unique' ? 6 : m.kind === 'elite' ? 4 : 2.6, 0, Math.PI * 2); g.fill(); if (m.kind === 'unique') { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } }
     for (const m of w.mobs) { if (m.kind !== 'unique' || m.state === 'dead') continue; const dx = m.pos.x - cx, dz = m.pos.z - cz, d = Math.hypot(dx, dz); if (d * sc < S / 2 - 8) continue; const x = S / 2 + (dx / d) * (S / 2 - 14), y = S / 2 + (dz / d) * (S / 2 - 14); g.fillStyle = '#ff6ad5'; g.font = '900 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', x, y); }
     { const r = w.region; const lab = $('.mm-label', this.root); if (lab && r && lab.dataset.r !== r.id) { lab.dataset.r = r.id; lab.textContent = L(r); } }
+    if (w.hero && w.camCtl) { const [x, y] = P(w.hero.pos.x, w.hero.pos.z); const a = Math.atan2(-Math.cos(w.camCtl.yaw), -Math.sin(w.camCtl.yaw)); const gr = g.createRadialGradient(x, y, 4, x, y, 70); gr.addColorStop(0, 'rgba(255,240,190,0.38)'); gr.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 70, a - 0.55, a + 0.55); g.closePath(); g.fill(); }
+    { const xy = $('.mm-xy', this.root); if (xy && w.hero) xy.textContent = `${Math.round(w.hero.pos.x)}, ${Math.round(-w.hero.pos.z)}`; }
     if (w.hero) { const [x, y] = P(w.hero.pos.x, w.hero.pos.z); g.fillStyle = '#5fe08a'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     g.restore();
     g.strokeStyle = 'rgba(255,215,120,0.8)'; g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.stroke();
+  }
+  shopDef(kind, id) { return (kind === 'costume' ? SKINS : kind === 'wing' ? WINGS : kind === 'weapon' ? SPECIALS : kind === 'grab' ? GRAB_PETS : BOOSTS).find((x) => x.id === id); }
+  kindName(kind) { const tr = G.st().lang === 'tr'; return { costume: tr ? 'Kostüm' : 'Costume', wing: tr ? 'Kanat' : 'Wings', weapon: tr ? 'Özel silah · seviyenle güçlenir' : 'Special weapon · scales with your level', grab: tr ? 'Toplayıcı yoldaş' : 'Collector pet', boost: tr ? 'Takviye' : 'Boost' }[kind]; }
+  previewOf(kind, d) {
+    if (kind === 'costume') return `<span class="sw-big ${d.rainbow ? 'rainbow' : ''}" style="--t:${d.tint || '#bbb'};--g:${d.glow || '#666'}"></span>`;
+    if (kind === 'wing') { this.wingImg ||= {}; if (d.id !== 'none' && !this.wingImg[d.id]) this.wingImg[d.id] = wingTexture(d).image.toDataURL(); return `<span class="wing-pic">${d.id === 'none' ? '∅' : `<img class="flip" src="${this.wingImg[d.id]}" alt=""><img src="${this.wingImg[d.id]}" alt="">`}</span>`; }
+    if (kind === 'weapon') return `<span class="wpic"><img src="${ICON.weapon[G.st().hero][d.variant >= 2 ? 1 : 0]}" style="filter:drop-shadow(0 0 12px ${d.color})" alt=""></span>`;
+    if (kind === 'grab') return `<span class="sw-big" style="--t:${d.tint};--g:${d.emissive}"><i>🦊</i></span>`;
+    return `<span class="bpic">${d.icon}</span>`;
+  }
+  doBuy(kind, id, owned = false) {
+    let ok = false;
+    if (kind === 'costume') ok = G.buySkin(id);
+    else if (kind === 'wing') ok = G.buyWing(id);
+    else if (kind === 'weapon') ok = !!G.buySpecial(id);
+    else if (kind === 'grab') ok = G.buyGrab(id);
+    else if (kind === 'boost') ok = G.buyBoost(id);
+    if (!ok) { this.toast(t('notEnough'), 'bad'); return; }
+    const d = this.shopDef(kind, id), tr = G.st().lang === 'tr';
+    if (kind === 'grab') this.world.buildGrab();
+    else if (kind !== 'boost') { this.world.buildHero(); this.world.vfx.pillar(this.world.hero.pos, '#ffd23f', 8, 0.9, 1); }
+    this.refreshWallet(); this.refreshTab();
+    sfx(owned ? 'click' : 'evolve');
+    if (owned) { this.toast(`✓ ${L(d)}`, 'gold'); this.shopModal(kind); return; }
+    const msg = kind === 'boost' ? (tr ? 'Etkinleştirildi' : 'Activated') : kind === 'grab' ? (tr ? 'Yanında, eşyaları toplayacak' : 'Now following you and collecting loot') : (tr ? 'Satın alındı ve kuşanıldı' : 'Purchased and equipped');
+    this.openModal(`<div class="buybox done"><div class="bb-ok">${SVG.check}</div><div class="bb-prev">${this.previewOf(kind, d)}</div><h3>${esc(L(d))}</h3><p class="good">${msg}</p>
+      <div class="btns"><button class="btn ghost" data-a="shop:${kind}">${tr ? 'Mağazaya dön' : 'Back to shop'}</button><button class="btn gold" data-a="close">${tr ? 'Tamam' : 'OK'}</button></div></div>`, 'pop');
+  }
+  tpCost() { return 20 + G.st().level * 4; }
+  bigMap() {
+    const w = this.world, S = G.st(), tr = S.lang === 'tr', r = w.region;
+    this.openModal(`<div class="bigmap"><div class="bm-head"><div><h3>${esc(L(r))}</h3><span class="muted small">Lv ${r.min}–${r.max}</span></div><button class="bm-x" data-a="close" aria-label="close">${SVG.close}</button></div>
+      <div class="bm-regions">${REGIONS.map((x) => { const open = G.regionUnlocked(x), here = x.id === r.id; return `<button class="${here ? 'on' : ''} ${open ? '' : 'locked'}" style="--g:${x.glow}" ${open && !here ? `data-a="travel:${x.id}"` : ''}>${open ? '' : '🔒 '}${esc(L(x))}<small>Lv ${x.min}–${x.max}</small></button>`; }).join('')}</div>
+      <div class="bm-wrap"><canvas class="bm" width="760" height="760"></canvas><div class="bm-pop" hidden></div></div>
+      <p class="muted small center">${tr ? 'Gitmek istediğin yere dokun · ☠ özel canavar · ♛ boss' : 'Tap where you want to go · ☠ unique · ♛ boss'}</p></div>`, 'map-ov');
+    const cv = this.modal.querySelector('.bm'), pop = this.modal.querySelector('.bm-pop');
+    const Wm = HALF * 2 + 40, N = cv.width;
+    const P = (x, z) => [(x / Wm + 0.5) * N, (z / Wm + 0.5) * N];
+    const draw = (mark) => {
+      const g = cv.getContext('2d');
+      const img = w.ground && w.ground.material.map && w.ground.material.map.image;
+      g.fillStyle = r.ground[1]; g.fillRect(0, 0, N, N);
+      if (img) g.drawImage(img, 0, 0, N, N);
+      const vg = g.createRadialGradient(N / 2, N / 2, N * 0.3, N / 2, N / 2, N * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,15,0.65)'); g.fillStyle = vg; g.fillRect(0, 0, N, N);
+      const [ex0, ez0] = P(-HALF, -HALF), [ex1, ez1] = P(HALF, HALF); g.strokeStyle = 'rgba(255,215,140,0.35)'; g.lineWidth = 3; g.setLineDash([10, 8]); g.strokeRect(ex0, ez0, ex1 - ex0, ez1 - ez0); g.setLineDash([]);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const m of w.mobs) { if (m.state === 'dead' || m.kind === 'unique' || m.kind === 'boss') continue; const [x, y] = P(m.pos.x, m.pos.z); g.fillStyle = m.kind === 'elite' ? '#ffae2b' : 'rgba(255,90,90,0.9)'; g.beginPath(); g.arc(x, y, m.kind === 'elite' ? 5 : 3.2, 0, 6.3); g.fill(); }
+      for (const c of w.chests) if (c.obj.visible) { const [x, y] = P(c.x, c.z); g.fillStyle = '#ffd23f'; g.strokeStyle = '#5a3a10'; g.lineWidth = 2; g.fillRect(x - 6, y - 5, 12, 10); g.strokeRect(x - 6, y - 5, 12, 10); }
+      const icon = (x, y, ch, col, label, size = 26) => { g.font = `900 ${size}px sans-serif`; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.strokeText(ch, x, y); g.fillStyle = col; g.fillText(ch, x, y); if (label) { g.font = '800 17px -apple-system, system-ui, sans-serif'; g.lineWidth = 4; g.strokeText(label, x, y + size * 0.85); g.fillText(label, x, y + size * 0.85); } };
+      { const [x, y] = P(w.arena.x, w.arena.z); const b = w.mobs.find((m) => m.kind === 'boss'); icon(x, y, '♛', '#ffcf5a', b ? `${L(b.name)} · Lv ${b.lvl}` : ''); }
+      { const [x, y] = P(w.entrance.x, w.entrance.z); icon(x, y, '⛩', '#cfe8ff', tr ? 'Giriş' : 'Gate', 22); }
+      for (const m of w.mobs) if (m.kind === 'unique' && m.state !== 'dead') { const [x, y] = P(m.pos.x, m.pos.z); icon(x, y, '☠', '#ff6ad5', `${L(m.name)} · Lv ${m.lvl}`); }
+      if (w.hero) { const [x, y] = P(w.hero.pos.x, w.hero.pos.z); g.save(); g.translate(x, y); g.rotate(-w.hero.yaw + Math.PI); g.fillStyle = '#5fe08a'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+      if (mark) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(mark[0], mark[1], 14, 0, 6.3); g.stroke(); g.beginPath(); g.moveTo(mark[0] - 20, mark[1]); g.lineTo(mark[0] + 20, mark[1]); g.moveTo(mark[0], mark[1] - 20); g.lineTo(mark[0], mark[1] + 20); g.stroke(); }
+    };
+    draw();
+    cv.addEventListener('click', (e) => {
+      const rc = cv.getBoundingClientRect();
+      const px = ((e.clientX - rc.left) / rc.width) * N, py = ((e.clientY - rc.top) / rc.height) * N;
+      const x = Math.max(-HALF + 2, Math.min(HALF - 2, (px / N - 0.5) * Wm)), z = Math.max(-HALF + 2, Math.min(HALF - 2, (py / N - 0.5) * Wm));
+      draw([px, py]);
+      const dist = w.hero ? Math.round(Math.hypot(x - w.hero.pos.x, z - w.hero.pos.z)) : 0;
+      pop.hidden = false;
+      pop.style.left = `${Math.min(70, Math.max(30, ((e.clientX - rc.left) / rc.width) * 100))}%`; pop.style.top = `${Math.min(80, Math.max(12, ((e.clientY - rc.top) / rc.height) * 100))}%`;
+      pop.innerHTML = `<small>${dist} m</small><button class="btn sm" data-a="mapWalk:${x.toFixed(1)},${z.toFixed(1)}">${SVG.walk}${tr ? 'Yürü' : 'Walk'}</button><button class="btn sm gold" data-a="mapTp:${x.toFixed(1)},${z.toFixed(1)}">${SVG.portal}${tr ? 'Işınlan' : 'Teleport'} · ${cur('gold')}${this.tpCost()}</button>`;
+    });
   }
   // ---- loot / exp log in a small box at the bottom right
   log(text, color = '#ffe9a0') {

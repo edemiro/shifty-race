@@ -1,6 +1,11 @@
 // The 3D open world: regions, hero, monsters, pet, combat, camera and touch controls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox } from './assets.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
@@ -41,6 +46,18 @@ class Actor {
 }
 
 // ------------------------------------------------------------------ static prop merging
+const WIND = { time: null };
+// colour grade in linear HDR, before tone mapping: saturation, contrast, warm tint, soft vignette
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1.14 }, con: { value: 1.07 }, tint: { value: new THREE.Color(1.02, 1.0, 0.97) }, vig: { value: 0.28 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, con, vig; uniform vec3 tint; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(vec3(l), col, sat);
+      col = max((col - 0.18) * con + 0.18, 0.0) * tint;
+      float d = distance(vUv, vec2(0.5)); col *= mix(1.0, smoothstep(0.95, 0.35, d), vig);
+      gl_FragColor = vec4(col, c.a); }`,
+};
 function mergeStatic(group) {
   group.updateMatrixWorld(true);
   const buckets = new Map();
@@ -58,6 +75,17 @@ function mergeStatic(group) {
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.applyMatrix4(o.matrixWorld);
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m.userData.nature && !m.userData.sway && WIND.time) {
+      m.userData.sway = true;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uWind = WIND.time;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+          float sw = clamp(position.y - 1.2, 0.0, 6.0) * 0.045;
+          transformed.x += sin(uWind * 1.6 + position.x * 0.35 + position.z * 0.21) * sw;
+          transformed.z += cos(uWind * 1.25 + position.z * 0.3 + position.x * 0.13) * sw * 0.6;`);
+      };
+      m.needsUpdate = true;
+    }
     if (!buckets.has(m)) buckets.set(m, []);
     buckets.get(m).push(g);
   });
@@ -74,7 +102,7 @@ function mergeStatic(group) {
 
 // ------------------------------------------------------------------ textures
 function groundTextures(region, pathPts, camps, arena, R) {
-  const S = 1024, W = HALF * 2 + 40; // texture covers W metres
+  const S = G.st().quality === 'low' ? 1024 : 2048, W = HALF * 2 + 40; // texture covers W metres
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   const toPx = (x, z) => [((x + W / 2) / W) * S, ((z + W / 2) / W) * S];
@@ -218,20 +246,36 @@ export class World {
     this.hemi = new THREE.HemisphereLight('#fff', '#444', 1);
     this.sun = new THREE.DirectionalLight('#fff', 2.5);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 });
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 130 });
+    this.sun.shadow.radius = 3;
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     const skyMat = skyMaterial();
     this.rim = new THREE.DirectionalLight('#9fc4ff', 0.9);
     this.scene.add(this.rim, this.rim.target);
     this.timeU = { value: 0 };
+    WIND.time = this.timeU;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 12), skyMat);
     this.scene.add(this.sky);
   }
 
+  setupPost(enabled) {
+    this.composer = null;
+    if (!enabled) return;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    const c = new EffectComposer(this.r, rt);
+    c.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.55, 0.92);
+    c.addPass(this.bloom);
+    this.grade = new ShaderPass(GradeShader); c.addPass(this.grade);
+    c.addPass(new OutputPass());
+    this.composer = c;
+    if (this.viewW) this.composer.setSize(this.viewW, this.viewH);
+  }
   resize(w, h) {
     this.viewW = w; this.viewH = h;
+    if (this.composer) { this.composer.setSize(w, h); this.bloom.resolution.set(w / 2, h / 2); }
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 50 : 40;
     this.camera.updateProjectionMatrix();
@@ -405,6 +449,7 @@ export class World {
     }
     if (tint) { const tm = new Map(); props.traverse((o) => { if (o.isMesh) { if (!tm.has(o.material)) { const c = o.material.clone(); c.color.set(tint); tm.set(o.material, c); } o.material = tm.get(o.material); } }); }
     // merge props per map tile so the camera only draws the tiles it can see
+    props.traverse((o) => { if (o.isMesh) { let q = o; while (q && q.parent !== props) q = q.parent; if (q && /^(tree|trees)/.test(q.name || '') ) o.material.userData.nature = true; } });
     const tiles = new Map(), TS = 46;
     for (const c of [...props.children]) {
       const k = Math.floor((c.position.x + HALF + 40) / TS) + ',' + Math.floor((c.position.z + HALF + 40) / TS);
@@ -727,21 +772,23 @@ export class World {
       for (const d of this.drops) { const dd = (d.pos.x - h.pos.x) ** 2 + (d.pos.z - h.pos.z) ** 2; if (dd < bd) { bd = dd; best = d; } }
       p.target = best;
     }
-    let goal, speed = p.def.speed;
+    let goal, speed = Math.min(8.5, 4.5 + p.def.speed * 0.25);
     if (p.target) goal = p.target.pos;
-    else { goal = tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.7, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.7); speed = Math.min(speed, 7.5); }
+    else { goal = tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.7, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.7); speed = Math.min(speed, 5); }
     const dx = goal.x - p.pos.x, dz = goal.z - p.pos.z, d = Math.hypot(dx, dz);
     let anim = 'Survey';
     if (d > (p.target ? 0.5 : 0.6)) {
       const st = Math.min(d, speed * dt * (d > 25 ? 2.5 : 1));
       p.pos.x += (dx / d) * st; p.pos.z += (dz / d) * st; p.yaw = Math.atan2(dx, dz);
-      anim = speed > 6 && (p.target || d > 3) ? 'Run' : 'Walk';
+      anim = p.target || d > 3 ? 'Run' : 'Walk';
+      p.animSpeed = anim === 'Run' ? Math.min(4.2, speed / 1.5) : Math.min(3, speed / 1.4);
     } else if (p.target) this.collect(p.target, 'pet');
     if (d > 60) p.pos.copy(h.pos);
     if (p.cur !== anim && p.acts[anim]) { p.acts[anim].reset().play(); p.acts[anim].crossFadeFrom(p.acts[p.cur], 0.15, false); p.cur = anim; }
     p.obj.position.copy(p.pos);
     p.obj.rotation.y += angDiff(p.obj.rotation.y, p.yaw) * Math.min(1, dt * 10);
-    p.mixer.update(dt * (anim === 'Run' ? 1.4 : 1));
+    if (p.acts[anim]) p.acts[anim].timeScale = anim === 'Survey' ? 1 : p.animSpeed || 1;
+    p.mixer.update(dt);
   }
 
   // ---------------------------------------------------------------- pet
@@ -915,6 +962,30 @@ export class World {
       if (d < bd) { bd = d; best = m; }
     }
     return best;
+  }
+  attackNearest() {
+    const h = this.hero; if (!h || h.dead) return null;
+    const m = this.findTarget(4, 28) || this.findTarget(99, 28);
+    if (!m) return null;
+    this.cancelAuto(); h.moveTo = null; this.setTarget(m);
+    return m;
+  }
+  walkTo(x, z) {
+    const h = this.hero; if (!h || h.dead) return;
+    this.cancelAuto(); h.target = null; this.emit('target', null);
+    h.moveTo = new THREE.Vector3(x, 0, z);
+    this.marker = { pos: h.moveTo.clone(), t: 0 };
+  }
+  teleport(x, z) {
+    const h = this.hero; if (!h || h.dead) return;
+    this.cancelAuto(); h.target = null; h.moveTo = null; this.emit('target', null);
+    this.vfx.pillar(h.pos, '#7fd8ff', 10, 0.8, 1);
+    h.pos.set(x, 0, z); this.collide(h.pos, h.radius); h.obj.position.copy(h.pos);
+    if (this.pet) { this.pet.pos.copy(h.pos).add(new THREE.Vector3(1.5, 0, 1.5)); }
+    if (this.grab) { this.grab.pos.copy(h.pos).add(new THREE.Vector3(-1.5, 0, 1.2)); }
+    this.snapCamera = true;
+    this.vfx.pillar(h.pos, '#7fd8ff', 12, 1, 1.2); this.vfx.ring(h.pos, '#bfefff', 4, 0.7);
+    sfx('evolve');
   }
   goFindTarget() {
     const m = this.findTarget(3) || this.findTarget();
@@ -1197,7 +1268,7 @@ export class World {
       for (const id of G.H().bar) { const sk = G.heroSkills().find((x) => x.id === id); if (sk && this.castSkill(sk)) break; }
     }
     let moving = false;
-    const speed = 6.2;
+    const speed = 5.4;
     if (h.dash) {
       h.dash.t += dt;
       const k = Math.min(1, h.dash.t / h.dash.dur);
@@ -1252,7 +1323,7 @@ export class World {
     for (const c of this.chests) if (c.obj.visible && Math.hypot(c.x - h.pos.x, c.z - h.pos.z) < 1.8) this.openChest(c);
     // animation state
     const busy = h.actor.cur && h.actor.cur.loop === THREE.LoopOnce && h.actor.cur.isRunning();
-    if (moving) { if (!busy || h.actor.curName.startsWith('Hit')) h.actor.play(h.def.run, { speed: 1.1 }); }
+    if (moving) { if (!busy || h.actor.curName.startsWith('Hit')) h.actor.play(h.def.run, { speed: 2.3 }); }
     else if (!busy) h.actor.play(h.target ? (h.is2H && h.def.melee ? '2H_Melee_Idle' : h.def.idle) : h.def.idle);
     h.obj.position.copy(h.pos);
     h.obj.rotation.y += angDiff(h.obj.rotation.y, h.yaw) * Math.min(1, dt * 14);
@@ -1362,7 +1433,7 @@ export class World {
         }
       }
       this.collide(m.pos, m.radius * 0.8);
-      if (!busy) m.actor.play(moving === 'walk' ? 'Walking_A' : moving ? 'Running_A' : m.aggro ? (m.model === 'Skeleton_Mage' || m.model === 'Skeleton_Rogue' ? 'Idle' : 'Idle_Combat') : 'Idle', { speed: moving === true ? 1.1 : 1 });
+      if (!busy) m.actor.play(moving === 'walk' ? 'Walking_A' : moving ? 'Running_A' : m.aggro ? (m.model === 'Skeleton_Mage' || m.model === 'Skeleton_Rogue' ? 'Idle' : 'Idle_Combat') : 'Idle', { speed: moving === true ? spd / 2.3 : moving === 'walk' ? (m.kind === 'unique' ? 1.9 : 1.35) : 1 });
       m.obj.position.x = m.pos.x; m.obj.position.z = m.pos.z; m.obj.position.y = 0;
       m.obj.rotation.y += angDiff(m.obj.rotation.y, m.yaw) * Math.min(1, dt * 10);
       if (m.flash > 0) { m.flash -= dt; for (const mm of m.obj.userData.meshes) { if (!mm.material.emissive) continue; mm.material.emissive.setRGB(1, 1, 1); mm.material.emissiveIntensity = m.flash > 0 ? 0.6 : (m.kind === 'unique' ? 0.3 : m.kind === 'boss' ? 0.22 : m.kind === 'elite' ? 0.14 : 0); if (m.flash <= 0 && m.kind !== 'normal') mm.material.emissive.copy(m.glow); } }
@@ -1405,15 +1476,17 @@ export class World {
     const d = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z);
     let anim = 'Survey';
     if (d > 0.4) {
-      const sp = d > 6 ? 9 : d > 2 ? 6.5 : 3.5;
+      const sp = d > 6 ? 6.5 : d > 2 ? 4.8 : 2.4;
       const a = Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z);
       p.yaw += angDiff(p.yaw, a) * Math.min(1, dt * 8);
       p.pos.x += Math.sin(a) * Math.min(d, sp * dt); p.pos.z += Math.cos(a) * Math.min(d, sp * dt);
-      anim = sp > 5 ? 'Run' : 'Walk';
+      anim = sp > 4 ? 'Run' : 'Walk';
+      p.animSpeed = anim === 'Run' ? Math.min(4.2, sp / 1.5) : Math.min(3, sp / 1.4);
     }
     if (d > 25) p.pos.copy(h.pos);
     this.collide(p.pos, 0.4);
     this.petAnim(anim);
+    if (p.acts[anim]) p.acts[anim].timeScale = anim === 'Survey' ? 1 : p.animSpeed || 1;
     p.lunge = Math.max(0, p.lunge - dt);
     p.obj.position.set(p.pos.x, p.lunge > 0 ? Math.sin((p.lunge / 0.25) * Math.PI) * 0.4 : 0, p.pos.z);
     p.obj.rotation.y = p.yaw;
@@ -1433,6 +1506,23 @@ export class World {
     }
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); // ground direction the camera looks along
     const target = new THREE.Vector3(h.pos.x + fx * dist * 0.08, 1.6, h.pos.z + fz * dist * 0.08);
+    // pull the camera in front of trees/houses that would hide the hero
+    if (!this.cinematic && this.colliders) {
+      const chx = -fx * Math.cos(pitch), chz = -fz * Math.cos(pitch);
+      let block = dist;
+      for (const c of this.colliders) {
+        if (c.r < 0.9) continue;
+        const ox = c.x - h.pos.x, oz = c.z - h.pos.z;
+        const t = ox * chx + oz * chz; // distance along the ground direction
+        if (t < 1.2 || t > block + c.r) continue;
+        const px = ox - chx * t, pz = oz - chz * t;
+        if (px * px + pz * pz > (c.r + 0.4) ** 2) continue;
+        const along = t / Math.max(0.2, Math.cos(pitch));
+        if (1 + Math.sin(pitch) * along < 7.5) block = Math.min(block, Math.max(4.5, along - c.r - 0.6));
+      }
+      this.camBlock = THREE.MathUtils.lerp(this.camBlock ?? dist, block, Math.min(1, dt * (block < (this.camBlock ?? dist) ? 10 : 2.5)));
+      dist = Math.min(dist, this.camBlock);
+    }
     const ch = Math.cos(pitch) * dist;
     const pos = new THREE.Vector3(h.pos.x - fx * ch, Math.sin(pitch) * dist + 1, h.pos.z - fz * ch);
     if (c.touched) { c.touched = false; this.camPos.lerp(pos, 0.6); }
@@ -1547,7 +1637,7 @@ export class World {
     if (Math.floor(this.t) !== Math.floor(this.t - dt)) for (const c of this.chests) if (!c.obj.visible && !(G.st().chests[c.key] > Date.now())) c.obj.visible = true;
     this.drawOverlay(dt);
   }
-  render() { this.r.toneMappingExposure = this.exposure || 1; this.r.render(this.scene, this.camera); }
+  render() { this.r.toneMappingExposure = this.exposure || 1; if (this.composer) this.composer.render(); else this.r.render(this.scene, this.camera); }
 }
 function PETS_STAGE_IDX(lvl) { return lvl >= 75 ? 3 : lvl >= 50 ? 2 : lvl >= 25 ? 1 : 0; }
 void PETS;

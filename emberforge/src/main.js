@@ -73,11 +73,12 @@ function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = quality() !== 'low';
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = quality() === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   const applyPR = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality() === 'high' ? 2 : quality() === 'low' ? 1 : 1.5));
   applyPR();
   const overlay = document.createElement('canvas');
   const world = new World(renderer, overlay);
+  world.setupPost(quality() !== 'low');
   const app = new UI(world);
   app.onQuality = () => { applyPR(); app.layout(); };
   world.loadRegion(S.region || 'vale');

@@ -414,3 +414,77 @@ body:not(.landscape):not(.expanded) #world { flex-basis: 55%; }
 .grab-row { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; margin-bottom: 8px; }
 .sh-card.grabc.on { border-color: var(--sc); box-shadow: 0 0 14px color-mix(in srgb, var(--sc) 40%, transparent) inset; }
 .shop-tabs button { padding: 6px 4px; font-size: 11px; }
+
+/* ================= v7 HUD: ornate minimap, round icon buttons, skill ring, exp bar ================= */
+#panel::after { display: none; }
+.panel-handle { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); width: 46px; height: 24px; border-radius: 12px 12px 8px 8px; display: grid; place-items: center; color: #ffe08a; z-index: 8;
+  background: linear-gradient(180deg, #5a3e1c, #24170c); border: 1px solid #d9a854; box-shadow: 0 0 12px rgba(255,180,80,.45), 0 2px 6px rgba(0,0,0,.6); }
+.panel-handle svg { width: 18px; height: 18px; transform: rotate(180deg); transition: transform .25s; }
+body.expanded .panel-handle svg { transform: none; }
+body.landscape .panel-handle { left: -16px; top: 50%; transform: translateY(-50%); width: 24px; height: 46px; border-radius: 12px 8px 8px 12px; }
+body.landscape .panel-handle svg { transform: rotate(90deg); } body.landscape.expanded .panel-handle svg { transform: rotate(-90deg); }
+.hbtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #ffe3a6;
+  background: radial-gradient(circle at 50% 30%, #4d3862, #1c1226 72%); border: 2px solid #c89a4a; box-shadow: 0 0 0 1px #1a0f08, 0 3px 8px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.2); }
+.hbtn svg { width: 20px; height: 20px; } .hbtn:active, .mm-mini:active, .atk-btn:active, .sk:active { transform: scale(.93); }
+.hbtn.shop { border-color: #8fe0ff; box-shadow: 0 0 0 1px #08141a, 0 0 14px rgba(127,216,255,.55), 0 3px 8px rgba(0,0,0,.55); }
+.hud-btns { gap: 7px; padding-top: 4px; }
+.hud-tr-row { gap: 8px; }
+.mm-wrap { position: relative; gap: 4px; }
+.mm-frame { position: relative; width: 112px; height: 112px; border-radius: 50%; padding: 0; display: block;
+  background: conic-gradient(from 20deg, #7a5a22, #f6dc8a, #9a7430, #ffe9a8, #7a5a22, #f6dc8a, #7a5a22); box-shadow: 0 0 0 2px #1e1208, 0 4px 14px rgba(0,0,0,.6); }
+.mm-frame .minimap { position: absolute; left: 5px; top: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 50%; box-shadow: none; }
+.mm-frame::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; box-shadow: inset 0 0 14px rgba(0,0,0,.75); pointer-events: none; }
+.mm-n { position: absolute; top: -5px; left: 50%; transform: translateX(-50%); font: 900 10px/1 var(--title); font-style: normal; color: #2a1a0a; background: linear-gradient(#ffe9a8, #c8963e); border-radius: 6px; padding: 2px 5px; box-shadow: 0 1px 3px rgba(0,0,0,.6); z-index: 2; }
+.mm-mini { position: absolute; left: -8px; top: 74px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #ffe3a6; background: radial-gradient(circle at 50% 30%, #4d3862, #1c1226 72%); border: 2px solid #c89a4a; box-shadow: 0 2px 6px rgba(0,0,0,.6); z-index: 2; }
+.mm-mini svg { width: 15px; height: 15px; }
+.mm-label { margin-top: 1px; }
+.mm-xy { font: 700 9px -apple-system, system-ui, sans-serif; color: #d8cbe6; text-shadow: 0 1px 2px #000; margin-top: -2px; }
+.hero-card .portrait { box-shadow: 0 0 0 2px #1e1208, 0 0 0 4px #d9a854, 0 2px 10px rgba(0,0,0,.6); }
+/* skill ring around a big attack button */
+.hud-br { display: block; right: calc(8px + var(--sr)); bottom: 10px; width: 222px; height: 162px; pointer-events: none; }
+.hud-br > * { pointer-events: auto; }
+.hud-br .skillbar { position: absolute; inset: 0; display: block; pointer-events: none; }
+.hud-br .sk { position: absolute; width: 50px; height: 50px; border-radius: 50%; border: 2px solid #c89a4a; pointer-events: auto; box-shadow: 0 0 0 1px #1a0f08, 0 3px 8px rgba(0,0,0,.6); }
+.hud-br .sk.empty { display: grid; place-items: center; color: rgba(255,227,166,.6); background: rgba(20,12,24,.55); border-style: dashed; border-color: rgba(200,154,74,.6); }
+.hud-br .sk.empty svg { width: 18px; height: 18px; }
+.sk.s0 { right: 106px; bottom: 6px; } .sk.s1 { right: 99px; bottom: 57px; } .sk.s2 { right: 64px; bottom: 96px; } .sk.s3 { right: 13px; bottom: 107px; } .sk.s4 { right: 167px; bottom: 6px; }
+.atk-btn { position: absolute; right: 8px; bottom: 8px; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 32%, #8a5430, #2a160c 72%); border: 3px solid #e8b860; box-shadow: 0 0 0 2px #1e1208, 0 0 18px rgba(255,170,70,.35), 0 4px 12px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.22); }
+.atk-btn svg { width: 42px; height: 42px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+.hud-br .auto-skill { position: absolute; right: 0; bottom: 162px; }
+.lootlog { bottom: 182px; }
+body.landscape .lootlog { right: auto; left: calc(84px + var(--sl)); bottom: 10px; width: min(220px, 28vw); }
+@media (max-width: 400px) { .hud-br { transform: scale(.9); transform-origin: right bottom; } }
+.expbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.6); z-index: 4; pointer-events: none; }
+.expbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9d2e, #ffe08a); box-shadow: 0 0 6px #ffb347; }
+.expbar span { position: absolute; left: calc(84px + var(--sl)); bottom: 6px; font: 800 9px -apple-system, system-ui, sans-serif; color: #ffe9b0; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.auto-btn { border-color: #d9a854 !important; box-shadow: 0 0 0 2px #1e1208, 0 4px 12px rgba(0,0,0,.6); }
+/* big map */
+.map-ov .mbox { width: min(620px, 100%); padding: 12px; }
+.bigmap .bm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bigmap .bm-head h3 { margin: 0; }
+.bm-x { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.35); border: 1px solid var(--line); color: var(--text); flex: none; }
+.bm-x svg { width: 16px; height: 16px; }
+.bm-regions { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; -webkit-overflow-scrolling: touch; }
+.bm-regions button { flex: 0 0 auto; padding: 6px 10px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.1); font-weight: 800; font-size: 12px; display: flex; flex-direction: column; align-items: flex-start; }
+.bm-regions button small { font-size: 10px; color: var(--muted); font-weight: 600; }
+.bm-regions button.on { border-color: var(--g); box-shadow: 0 0 12px color-mix(in srgb, var(--g) 45%, transparent) inset; color: #fff; }
+.bm-regions button.locked { opacity: .45; }
+.bm-wrap { position: relative; width: min(100%, calc(90vh - 170px)); margin: 0 auto; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 2px solid #c89a4a; box-shadow: 0 0 0 2px #1e1208; }
+.bm { width: 100%; height: 100%; display: block; }
+.bm-pop { position: absolute; transform: translate(-50%, -112%); display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(20,12,24,.95); border: 1px solid rgba(255,207,90,.5); box-shadow: 0 6px 20px rgba(0,0,0,.6); min-width: 160px; }
+.bm-pop small { color: var(--muted); text-align: center; font-weight: 700; }
+.bm-pop .btn { display: flex; align-items: center; justify-content: center; gap: 6px; } .bm-pop svg { width: 16px; height: 16px; }
+.center { text-align: center; }
+/* purchase confirm / success */
+.buybox { text-align: center; }
+.buybox .bb-prev { display: grid; place-items: center; height: 92px; margin: 4px 0; } .buybox .bb-prev > * { transform: scale(1.45); }
+.buybox h3 { margin: 6px 0 0; }
+.bb-price { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; margin: 5px 0; border-radius: 10px; background: rgba(0,0,0,.3); font-weight: 800; }
+.bb-price b { display: flex; align-items: center; gap: 4px; color: #bfefff; } .bb-price b.bad { color: var(--bad); } .bb-price img.ci { width: 16px; height: 16px; }
+.bb-ok { width: 58px; height: 58px; margin: 2px auto 0; border-radius: 50%; display: grid; place-items: center; color: #fff; background: radial-gradient(circle at 50% 35%, #6ff09a, #1f8a4a); box-shadow: 0 0 26px rgba(95,224,138,.7); animation: popin .45s cubic-bezier(.2,1.6,.4,1) both; }
+.bb-ok svg { width: 32px; height: 32px; }
+.good { color: var(--good); font-weight: 800; }
+@keyframes popin { from { transform: scale(.3); opacity: 0; } }
+.buybox .btns { margin-top: 10px; }
+.buybox .btns, .gift .btns { justify-content: center; } .buybox .btns .btn { flex: 1; }
