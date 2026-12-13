@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildCharacter, CLIPS, prop, fox } from './assets.js';
+import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
 import * as G from './state.js';
@@ -463,7 +463,7 @@ export class World {
       const x = (R() * 2 - 1) * (HALF - 14), z = (R() * 2 - 1) * (HALF - 14), r = 4 + R() * 4;
       if (nearPath(x, z, r + 5) || nearCamp(x, z, r + 10) || this.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2)) continue;
       const pd = pond(r, region.id === 'frost'); pd.position.set(x, 0, z); group.add(pd);
-      if (region.id !== 'frost') this.colliders.push({ x, z, r: r * 0.85 });
+      if (region.id !== 'frost') this.colliders.push({ x, z, r: r * 0.85, flat: true });
       i++;
     }
     // grass, flowers
@@ -554,6 +554,7 @@ export class World {
         m.material.color.set(uColor ? new THREE.Color(this.region.tint).lerp(new THREE.Color(uColor), 0.55) : this.region.tint);
         if (kind !== 'normal') { m.material.emissive = glow.clone(); m.material.emissiveIntensity = kind === 'unique' ? 0.3 : kind === 'boss' ? 0.22 : 0.14; }
       } else { m.material.color.set(uColor || this.region.glow); }
+      addRim(m.material, glow, kind === 'normal' ? 0.35 : kind === 'elite' ? 0.7 : 1.0);
     }
     const st = G.monsterStats(lvl, kind);
     const mob = {
@@ -596,6 +597,7 @@ export class World {
       if (skin && skin.tint) m.material.color.set(skin.tint);
       if (skin && skin.glow) { m.material.emissive = new THREE.Color(skin.glow); m.material.emissiveIntensity = 0.12; }
     }
+    for (const m of obj.userData.meshes) addRim(m.material, skin && skin.glow ? skin.glow : '#fff1d0', skin && skin.glow ? 0.55 : 0.32);
     // evolution adornments
     const adorn = new THREE.Group();
     obj.add(adorn);
@@ -749,10 +751,14 @@ export class World {
     if (!def) return;
     const { obj, clips } = fox();
     obj.scale.setScalar(0.017 * def.scale);
-    obj.traverse((o) => { if (o.isMesh) { o.material.map = null; o.material.needsUpdate = true; o.material.color.set(def.tint); o.material.roughness = 0.6; o.material.emissive = new THREE.Color(def.emissive); o.material.emissiveIntensity = 0.12; } });
-    // a little satchel on its back
+    foxSkin(obj, def.tint, def.emissive, 0.06);
+    // a leather satchel with a gold buckle on its back
     const spine = obj.getObjectByName('b_Spine02_03');
-    if (spine) { const bag = new THREE.Mesh(new THREE.BoxGeometry(18, 14, 14), new THREE.MeshStandardMaterial({ color: '#8a5a32', roughness: 0.8 })); bag.position.set(0, 12, 0); spine.add(bag); }
+    if (spine) {
+      const leather = new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: 0.85, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#ffcf5a', metalness: 0.8, roughness: 0.3 });
+      for (const sx of [-1, 1]) { const bag = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), leather); bag.scale.set(6, 8, 9); bag.position.set(sx * 9, 8, 0); spine.add(bag); const bk = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 3), gold); bk.position.set(sx * 15, 9, 0); spine.add(bk); }
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(9, 1.2, 4, 12, Math.PI), leather); strap.rotation.set(0, Math.PI / 2, 0); strap.position.set(0, 10, 0); spine.add(strap);
+    }
     if (def.id === 'spirit' || def.id === 'frost') { const au = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.emissive, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })); au.scale.setScalar(90); au.position.y = 30; obj.add(au); }
     obj.add(blob(45));
     const mixer = new THREE.AnimationMixer(obj);
@@ -802,14 +808,9 @@ export class World {
     const s = 0.017 * def.scale * stage.scale;
     obj.scale.setScalar(s);
     if (ap.id === 'shadow_cat') obj.scale.set(s * 0.95, s * 0.9, s * 1.15);
-    obj.traverse((o) => {
-      if (o.isMesh) {
-        if (ap.id !== 'ember_fox') { o.material.map = null; o.material.needsUpdate = true; }
-        o.material.color.set(ap.id === 'ember_fox' ? '#ffffff' : def.tint);
-        o.material.roughness = 0.6;
-        o.material.emissive = new THREE.Color(def.emissive); o.material.emissiveIntensity = (ap.id === 'ember_fox' ? 0.05 : 0.12) + 0.06 * PETS_STAGE_IDX(ap.data.lvl);
-      }
-    });
+    foxSkin(obj, ap.id === 'ember_fox' ? null : def.tint, def.emissive, 0.04 + 0.05 * PETS_STAGE_IDX(ap.data.lvl));
+    // sparkling motes around evolved pets
+    if (PETS_STAGE_IDX(ap.data.lvl) >= 1) for (let i = 0; i < 6; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.emissive, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(14); sp.userData.ph = i; obj.add(sp); (obj.userData.motes ||= []).push(sp); }
     obj.add(blob(60));
     if (def.wings) {
       const spine = obj.getObjectByName('b_Spine02_03');
@@ -1490,6 +1491,7 @@ export class World {
     p.lunge = Math.max(0, p.lunge - dt);
     p.obj.position.set(p.pos.x, p.lunge > 0 ? Math.sin((p.lunge / 0.25) * Math.PI) * 0.4 : 0, p.pos.z);
     p.obj.rotation.y = p.yaw;
+    if (p.obj.userData.motes) p.obj.userData.motes.forEach((sp, i) => { const a = this.t * 1.6 + i * 1.05; sp.position.set(Math.cos(a) * 45, 40 + Math.sin(this.t * 2.2 + i) * 15, Math.sin(a) * 45); sp.material.opacity = 0.5 + 0.5 * Math.sin(this.t * 4 + i); });
     p.mixer.update(dt);
   }
   updateCamera(dt) {
@@ -1511,14 +1513,14 @@ export class World {
       const chx = -fx * Math.cos(pitch), chz = -fz * Math.cos(pitch);
       let block = dist;
       for (const c of this.colliders) {
-        if (c.r < 0.9) continue;
+        if (c.r < 0.9 || c.flat) continue;
         const ox = c.x - h.pos.x, oz = c.z - h.pos.z;
         const t = ox * chx + oz * chz; // distance along the ground direction
         if (t < 1.2 || t > block + c.r) continue;
         const px = ox - chx * t, pz = oz - chz * t;
         if (px * px + pz * pz > (c.r + 0.4) ** 2) continue;
         const along = t / Math.max(0.2, Math.cos(pitch));
-        if (1 + Math.sin(pitch) * along < 7.5) block = Math.min(block, Math.max(4.5, along - c.r - 0.6));
+        if (1 + Math.sin(pitch) * along < 7) block = Math.min(block, Math.max(7, along - c.r - 0.6));
       }
       this.camBlock = THREE.MathUtils.lerp(this.camBlock ?? dist, block, Math.min(1, dt * (block < (this.camBlock ?? dist) ? 10 : 2.5)));
       dist = Math.min(dist, this.camBlock);

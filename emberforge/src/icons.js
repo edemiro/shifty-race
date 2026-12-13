@@ -1,7 +1,7 @@
 // Icons: 3D renders of heroes/weapons/pets + painted icons for gear, skills, currencies.
 import * as THREE from 'three';
-import { buildCharacter, charNode, fox, CLIPS } from './assets.js';
-import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS , heroLook } from './data.js';
+import { buildCharacter, charNode, fox, CLIPS , foxSkin } from './assets.js';
+import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS , heroLook , GRAB_PETS } from './data.js';
 
 export const ICON = {};
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -52,10 +52,18 @@ export function render3D() {
   ICON.pet = {};
   for (const p of Object.values(PETS)) {
     const { obj, clips } = fox();
-    obj.traverse((o) => { if (o.isMesh) { if (p.id !== 'ember_fox') { o.material.map = null; o.material.needsUpdate = true; o.material.color.set(p.tint); } o.material.roughness = 0.6; o.material.emissive = new THREE.Color(p.emissive); o.material.emissiveIntensity = p.id === 'ember_fox' ? 0.05 : 0.14; } });
+    foxSkin(obj, p.id === 'ember_fox' ? null : p.tint, p.emissive, 0.06);
     obj.scale.setScalar(0.012); obj.rotation.y = 0.9;
     const m = new THREE.AnimationMixer(obj); m.clipAction(clips[0]).play(); m.update(0.3);
     ICON.pet[p.id] = shot(obj, new THREE.Vector3(0.2, 0.75, 2.2), new THREE.Vector3(0, 0.38, 0), 160);
+  }
+  ICON.grab = {};
+  for (const p of GRAB_PETS) {
+    const { obj, clips } = fox();
+    foxSkin(obj, p.tint, p.emissive, 0.08);
+    obj.scale.setScalar(0.012); obj.rotation.y = 0.9;
+    const m = new THREE.AnimationMixer(obj); m.clipAction(clips[0]).play(); m.update(0.3);
+    ICON.grab[p.id] = shot(obj, new THREE.Vector3(0.2, 0.75, 2.2), new THREE.Vector3(0, 0.38, 0), 160);
   }
   r.dispose();
   r.forceContextLoss();
@@ -64,46 +72,53 @@ export function render3D() {
 // ------------------------------------------------------------------ painted icons
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const gearCache = new Map();
+const rgba = (hex, a) => { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; };
+// SVG paths in a -50..50 box; painted with metal gradients, bevel light, gold trim and a gem in the series colour
+const GEAR = {
+  helm: { p: 'M-40 20 C-44 -26 -22 -48 0 -48 C22 -48 44 -26 40 20 L32 40 L14 40 L12 14 L-12 14 L-14 40 L-32 40 Z',
+    d: (g, gold, dark) => { g.fillStyle = dark; g.beginPath(); g.roundRect(-26, -6, 52, 9, 4); g.fill(); g.fillStyle = gold; g.fillRect(-3, -48, 6, 54); [[-30, 22], [30, 22], [-22, -26], [22, -26]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }); }, gem: [0, -30, 8] },
+  armor: { p: 'M-46 -24 L-22 -42 Q0 -32 22 -42 L46 -24 L38 4 L28 -4 L27 44 L-27 44 L-28 -4 L-38 4 Z',
+    d: (g, gold, dark) => { g.strokeStyle = dark; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 44); g.moveTo(-26, 14); g.quadraticCurveTo(0, 22, 26, 14); g.moveTo(-26, 30); g.quadraticCurveTo(0, 37, 26, 30); g.stroke(); g.strokeStyle = gold; g.lineWidth = 4; g.beginPath(); g.moveTo(-22, -40); g.quadraticCurveTo(0, -28, 22, -40); g.stroke(); }, gem: [0, -16, 9] },
+  gloves: { p: 'M-24 44 L-26 2 L-36 -8 L-28 -18 L-17 -8 L-17 -40 Q-11 -46 -5 -40 L-4 -14 L-2 -46 Q4 -52 10 -46 L10 -14 L14 -42 Q20 -47 25 -40 L23 -8 L28 -30 Q34 -34 37 -27 L28 12 L26 44 Z',
+    d: (g, gold, dark) => { g.fillStyle = gold; g.beginPath(); g.roundRect(-27, 26, 54, 12, 4); g.fill(); g.strokeStyle = dark; g.lineWidth = 2.5; g.beginPath(); [-11, 4, 19].forEach((x) => { g.moveTo(x - 4, -22); g.lineTo(x + 4, -22); }); g.moveTo(-24, 6); g.lineTo(26, 6); g.stroke(); }, gem: [0, 32, 6] },
+  boots: { p: 'M-28 -46 L10 -46 L12 8 L40 20 Q50 42 30 44 L-30 44 Z',
+    d: (g, gold, dark) => { g.fillStyle = dark; g.fillRect(-30, 34, 76, 10); g.fillStyle = gold; g.beginPath(); g.roundRect(-30, -42, 42, 10, 4); g.fill(); g.strokeStyle = dark; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-26, -6); g.lineTo(10, -6); g.moveTo(-26, 12); g.lineTo(12, 12); g.stroke(); }, gem: [-9, -37, 5.5] },
+  ring: { p: 'M0 -6 A40 34 0 1 1 -0.01 -6 Z M0 4 A28 23 0 1 0 0.01 4 Z', even: true,
+    d: (g, gold) => { g.strokeStyle = gold; g.lineWidth = 2; g.beginPath(); g.ellipse(0, 28, 34, 29, 0, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }, gem: [0, -18, 15] },
+};
+function paintGem(g, x, y, r, col) {
+  g.save(); g.translate(x, y);
+  g.shadowColor = col; g.shadowBlur = 14;
+  const gr = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.1); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, shade(col, 0.25)); gr.addColorStop(1, shade(col, -0.55));
+  g.fillStyle = gr; g.beginPath(); g.moveTo(0, -r); g.lineTo(r, -r * 0.2); g.lineTo(r * 0.6, r); g.lineTo(-r * 0.6, r); g.lineTo(-r, -r * 0.2); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.4; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(-r * 0.3, -r * 0.35, r * 0.25, r * 0.15, -0.6, 0, 7); g.fill();
+  g.restore();
+}
 export function gearIcon(slot, seriesIdx) {
   const key = slot + seriesIdx;
   if (gearCache.has(key)) return gearCache.get(key);
-  const col = SERIES[seriesIdx].color;
+  const col = SERIES[seriesIdx].color, G2 = GEAR[slot];
   const [c, g] = cv(128);
+  const halo = g.createRadialGradient(64, 62, 4, 64, 64, 62); halo.addColorStop(0, rgba(col, 0.5)); halo.addColorStop(1, rgba(col, 0)); g.fillStyle = halo; g.fillRect(0, 0, 128, 128);
   g.translate(64, 64);
-  const metal = g.createLinearGradient(-40, -40, 40, 40);
-  metal.addColorStop(0, '#ffffff'); metal.addColorStop(0.35, col); metal.addColorStop(1, shade(col, -0.45));
-  g.fillStyle = metal; g.strokeStyle = shade(col, -0.65); g.lineWidth = 4; g.lineJoin = 'round';
-  const dark = shade(col, -0.55);
-  switch (slot) {
-    case 'helm':
-      g.beginPath(); g.moveTo(-38, 18); g.bezierCurveTo(-40, -30, -18, -44, 0, -44); g.bezierCurveTo(18, -44, 40, -30, 38, 18); g.lineTo(26, 30); g.lineTo(-26, 30); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = dark; g.fillRect(-26, -4, 52, 9); g.fillRect(-4, -4, 8, 30);
-      g.fillStyle = '#fff6'; g.beginPath(); g.ellipse(-14, -26, 7, 12, -0.5, 0, Math.PI * 2); g.fill();
-      g.fillStyle = col; g.beginPath(); g.moveTo(0, -44); g.lineTo(-6, -58); g.lineTo(6, -58); g.closePath(); g.fill();
-      break;
-    case 'armor':
-      g.beginPath(); g.moveTo(-44, -26); g.lineTo(-20, -40); g.quadraticCurveTo(0, -30, 20, -40); g.lineTo(44, -26); g.lineTo(36, 0); g.lineTo(28, -6); g.lineTo(26, 42); g.lineTo(-26, 42); g.lineTo(-28, -6); g.lineTo(-36, 0); g.closePath(); g.fill(); g.stroke();
-      g.strokeStyle = dark; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 40); g.moveTo(-24, 10); g.quadraticCurveTo(0, 18, 24, 10); g.stroke();
-      g.fillStyle = '#fff5'; g.beginPath(); g.ellipse(-14, -10, 6, 14, 0.2, 0, Math.PI * 2); g.fill();
-      break;
-    case 'gloves':
-      g.beginPath(); g.moveTo(-22, 40); g.lineTo(-24, 0); g.lineTo(-32, -10); g.lineTo(-26, -18); g.lineTo(-16, -8); g.lineTo(-16, -40); g.lineTo(-6, -42); g.lineTo(-4, -14); g.lineTo(-2, -46); g.lineTo(8, -46); g.lineTo(9, -14); g.lineTo(13, -42); g.lineTo(22, -38); g.lineTo(22, -10); g.lineTo(27, -30); g.lineTo(35, -26); g.lineTo(30, 8); g.lineTo(24, 40); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = dark; g.fillRect(-24, 24, 48, 10);
-      break;
-    case 'boots':
-      g.beginPath(); g.moveTo(-26, -44); g.lineTo(10, -44); g.lineTo(12, 10); g.lineTo(42, 22); g.quadraticCurveTo(48, 40, 30, 42); g.lineTo(-28, 42); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = dark; g.fillRect(-27, 30, 70, 8); g.fillRect(-26, -38, 36, 8);
-      g.fillStyle = '#fff5'; g.beginPath(); g.ellipse(-12, -10, 5, 16, 0, 0, Math.PI * 2); g.fill();
-      break;
-    case 'ring': {
-      g.lineWidth = 12; g.strokeStyle = metal; g.beginPath(); g.ellipse(0, 12, 30, 26, 0, 0, Math.PI * 2); g.stroke();
-      g.lineWidth = 3; g.strokeStyle = dark; g.beginPath(); g.ellipse(0, 12, 36, 32, 0, 0, Math.PI * 2); g.stroke();
-      const gem = g.createRadialGradient(-6, -32, 2, 0, -26, 20); gem.addColorStop(0, '#fff'); gem.addColorStop(0.4, col); gem.addColorStop(1, shade(col, -0.5));
-      g.fillStyle = gem; g.beginPath(); g.moveTo(0, -48); g.lineTo(18, -30); g.lineTo(0, -10); g.lineTo(-18, -30); g.closePath(); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
-      break;
-    }
-    default: break;
-  }
+  const path = new Path2D(G2.p), rule = G2.even ? 'evenodd' : 'nonzero';
+  g.save(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10; g.shadowOffsetY = 5; g.fillStyle = '#000'; g.fill(path, rule); g.restore();
+  const metal = g.createLinearGradient(-46, -50, 42, 50);
+  metal.addColorStop(0, shade(col, 0.8)); metal.addColorStop(0.22, shade(col, 0.35)); metal.addColorStop(0.5, shade(col, -0.05)); metal.addColorStop(0.78, shade(col, -0.4)); metal.addColorStop(1, shade(col, -0.65));
+  g.fillStyle = metal; g.fill(path, rule);
+  g.save(); g.clip(path, rule);
+  const sheen = g.createLinearGradient(0, -50, 0, 50); sheen.addColorStop(0, 'rgba(255,255,255,.55)'); sheen.addColorStop(0.42, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.4)');
+  g.fillStyle = sheen; g.fillRect(-60, -60, 120, 120);
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-18, -22, 8, 20, 0.5, 0, 7); g.fill();
+  const goldG = g.createLinearGradient(0, -50, 0, 50); goldG.addColorStop(0, '#fff3c0'); goldG.addColorStop(0.5, '#ffcf4a'); goldG.addColorStop(1, '#a8701e');
+  G2.d(g, goldG, shade(col, -0.72));
+  g.restore();
+  g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = shade(col, -0.78); g.stroke(path);
+  g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,.35)'; g.stroke(path);
+  paintGem(g, G2.gem[0], G2.gem[1], G2.gem[2], col);
+  // sparkle
+  g.fillStyle = '#fff'; g.save(); g.translate(30, -34); g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = i % 2 ? 2 : 8; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); g.restore();
   const url = c.toDataURL();
   gearCache.set(key, url);
   return url;
@@ -121,12 +136,16 @@ export function skillIcon(heroId, sk) {
   if (skillCache.has(key)) return skillCache.get(key);
   const [c1, c2] = ELEMENT_COLORS[HEROES[heroId].element];
   const [c, g] = cv(128);
-  const bg = g.createRadialGradient(64, 50, 4, 64, 64, 80); bg.addColorStop(0, shade(c2, -0.1)); bg.addColorStop(1, shade(c2, -0.8));
-  roundRect(g, 4, 4, 120, 120, 26); g.fillStyle = bg; g.fill();
-  g.lineWidth = 5; g.strokeStyle = shade(c1, -0.1); g.stroke();
+  const bg = g.createRadialGradient(64, 54, 4, 64, 64, 86); bg.addColorStop(0, shade(c2, 0.15)); bg.addColorStop(0.45, shade(c2, -0.35)); bg.addColorStop(1, '#0c0612');
+  roundRect(g, 4, 4, 120, 120, 28); g.fillStyle = bg; g.fill();
+  g.save(); g.clip(); g.translate(64, 64); g.globalAlpha = 0.16; g.fillStyle = shade(c1, 0.4);
+  for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -90); g.lineTo(6, -90); g.closePath(); g.fill(); }
+  g.restore();
+  const ring = g.createLinearGradient(0, 0, 128, 128); ring.addColorStop(0, '#fff3c0'); ring.addColorStop(0.5, '#d9a24a'); ring.addColorStop(1, '#6a4416');
+  roundRect(g, 4, 4, 120, 120, 28); g.lineWidth = 6; g.strokeStyle = ring; g.stroke();
+  roundRect(g, 10, 10, 108, 108, 22); g.lineWidth = 2; g.strokeStyle = rgba(c1, 0.8); g.stroke();
   g.translate(64, 64);
-  g.shadowColor = c1; g.shadowBlur = 18;
-  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.lineCap = 'round'; g.lineJoin = 'round';
   const glyph = {
     strike: () => { g.beginPath(); g.moveTo(-34, 34); g.lineTo(30, -30); g.stroke(); g.beginPath(); g.moveTo(16, -36); g.lineTo(36, -36); g.lineTo(36, -16); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(-10, 10, 30, -2.4, -0.6); g.stroke(); },
     wave: () => { for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(-40, 0, 24 + i * 16, -0.8, 0.8); g.stroke(); } },
@@ -140,7 +159,16 @@ export function skillIcon(heroId, sk) {
     heal: () => { g.beginPath(); g.moveTo(0, 34); g.bezierCurveTo(-44, 6, -30, -36, 0, -16); g.bezierCurveTo(30, -36, 44, 6, 0, 34); g.fill(); },
     shield: () => { g.beginPath(); g.moveTo(0, -38); g.lineTo(32, -26); g.quadraticCurveTo(32, 18, 0, 38); g.quadraticCurveTo(-32, 18, -32, -26); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(0, -24); g.lineTo(0, 24); g.stroke(); },
   }[sk.kind];
-  glyph && glyph();
+  if (glyph) {
+    // pass 1: wide coloured glow, pass 2: bright core, pass 3: white-hot centre
+    g.save(); g.shadowColor = c1; g.shadowBlur = 26; g.fillStyle = shade(c1, 0.1); g.strokeStyle = shade(c1, 0.1); g.lineWidth = 12; glyph(); g.restore();
+    g.save(); g.shadowColor = c2; g.shadowBlur = 10; g.fillStyle = shade(c1, 0.55); g.strokeStyle = shade(c1, 0.55); g.lineWidth = 7; glyph(); g.restore();
+    g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.globalAlpha = 0.9; glyph(); g.restore();
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  roundRect(g, 8, 8, 112, 112, 22); g.save(); g.clip();
+  const gloss = g.createLinearGradient(0, 8, 0, 64); gloss.addColorStop(0, 'rgba(255,255,255,.22)'); gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gloss; g.beginPath(); g.ellipse(64, 20, 70, 40, 0, 0, Math.PI * 2); g.fill(); g.restore();
   const url = c.toDataURL();
   skillCache.set(key, url);
   return url;

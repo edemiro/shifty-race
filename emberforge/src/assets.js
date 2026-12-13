@@ -253,3 +253,54 @@ export function buildCharacter(name, { hideable = [], show = [], attach = [], pa
   obj.userData.skeleton = skeleton;
   return obj;
 }
+
+// ---------------------------------------------------------------------------
+// Fox pets: recolour the fur in the real texture (keeps the white chest / dark paws) instead of a flat colour.
+const furCache = new Map();
+export function foxSkin(obj, tint, emissive, glow = 0.06) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = o.userData.furSrc || o.material.map; o.userData.furSrc = src;
+    if (src && tint && tint.toLowerCase() !== '#ffffff') {
+      const key = src.uuid + tint;
+      if (!furCache.has(key)) {
+        const img = src.image, c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+        const T = new THREE.Color(tint), hsl = {}; T.getHSL(hsl);
+        const col = new THREE.Color(), h2 = {};
+        for (let i = 0; i < px.length; i += 4) {
+          col.setRGB(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255, THREE.SRGBColorSpace); col.getHSL(h2, THREE.SRGBColorSpace);
+          if (h2.s < 0.22 || h2.h > 0.16 || h2.l < 0.08) continue; // keep whites, greys, blacks
+          const l = Math.min(0.95, h2.l * (0.35 + hsl.l * 1.25));
+          col.setHSL(hsl.h, Math.min(1, hsl.s * 0.85 + 0.1), l, THREE.SRGBColorSpace);
+          const out = {}; col.getRGB(out, THREE.SRGBColorSpace);
+          px[i] = out.r * 255; px[i + 1] = out.g * 255; px[i + 2] = out.b * 255;
+        }
+        g.putImageData(d, 0, 0);
+        const t = new THREE.CanvasTexture(c); t.flipY = src.flipY; t.colorSpace = src.colorSpace; t.anisotropy = 4;
+        furCache.set(key, t);
+      }
+      o.material.map = furCache.get(key);
+    } else if (src) o.material.map = src;
+    o.material.color.set('#ffffff'); o.material.roughness = 0.75; o.material.metalness = 0;
+    o.material.emissive = new THREE.Color(emissive || '#000'); o.material.emissiveIntensity = glow;
+    o.material.needsUpdate = true;
+    addRim(o.material, emissive || '#ffffff', 0.45);
+  });
+}
+// soft rim light so characters stand out from the ground (cheap fresnel term)
+export function addRim(m, color, strength) {
+  if (!m || !m.isMeshStandardMaterial || m.userData.face) return;
+  if (m.userData.rimC) { m.userData.rimC.value.set(color); m.userData.rimS.value = strength; return; }
+  m.userData.rimC = { value: new THREE.Color(color) }; m.userData.rimS = { value: strength };
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.rimColor = m.userData.rimC; sh.uniforms.rimS = m.userData.rimS;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimS;')
+      .replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n  outgoingLight += rimColor * rimF * rimS;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'rim';
+  m.needsUpdate = true;
+}

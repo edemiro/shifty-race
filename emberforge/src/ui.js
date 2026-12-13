@@ -21,7 +21,7 @@ function itemIcon(it) {
 }
 const glowOf = (it) => (G.specialDef(it) ? G.specialDef(it).color : SERIES[it.series].color);
 export function itemCard(it, extra = '') {
-  return `<div class="item r${it.rarity}${it.special ? ' special' : ''}" data-item="${it.id}" style="background:${rarityBg(it.rarity)}${it.special ? `;--sc:${glowOf(it)}` : ''}">
+  return `<div class="item r${it.rarity}${it.special ? ' special' : ''}" data-item="${it.id}" style="--rc:${RARITIES[it.rarity].color};background:${rarityBg(it.rarity)}${it.special ? `;--sc:${glowOf(it)}` : ''}">
     <img src="${itemIcon(it)}" style="${it.slot === 'weapon' ? `filter:drop-shadow(0 0 ${it.special ? 10 : 6}px ${glowOf(it)})` : ''}" alt="">
     ${it.plus ? `<b class="plus">+${it.plus}</b>` : ''}<i class="lv">${it.ilvl}</i>${extra}</div>`;
 }
@@ -95,6 +95,8 @@ export class UI {
     document.body.classList.toggle('landscape', landscape);
     document.body.classList.toggle('expanded', this.expanded);
     const r = this.worldEl.getBoundingClientRect();
+    document.body.classList.toggle('short-world', r.height < 560);
+    document.body.classList.toggle('wide-world', r.width >= 500);
     this.world.r.setSize(r.width, r.height, false);
     this.world.r.domElement.style.width = r.width + 'px'; this.world.r.domElement.style.height = r.height + 'px';
     this.world.resize(r.width, r.height);
@@ -286,7 +288,7 @@ export class UI {
     if (kind === 'costume') return `<span class="sw-big ${d.rainbow ? 'rainbow' : ''}" style="--t:${d.tint || '#bbb'};--g:${d.glow || '#666'}"></span>`;
     if (kind === 'wing') { this.wingImg ||= {}; if (d.id !== 'none' && !this.wingImg[d.id]) this.wingImg[d.id] = wingTexture(d).image.toDataURL(); return `<span class="wing-pic">${d.id === 'none' ? '∅' : `<img class="flip" src="${this.wingImg[d.id]}" alt=""><img src="${this.wingImg[d.id]}" alt="">`}</span>`; }
     if (kind === 'weapon') return `<span class="wpic"><img src="${ICON.weapon[G.st().hero][d.variant >= 2 ? 1 : 0]}" style="filter:drop-shadow(0 0 12px ${d.color})" alt=""></span>`;
-    if (kind === 'grab') return `<span class="sw-big" style="--t:${d.tint};--g:${d.emissive}"><i>🦊</i></span>`;
+    if (kind === 'grab') return `<img class="grab-img" src="${ICON.grab[d.id]}" alt="" style="filter:drop-shadow(0 0 12px ${d.emissive})">`;
     return `<span class="bpic">${d.icon}</span>`;
   }
   doBuy(kind, id, owned = false) {
@@ -584,7 +586,7 @@ export class UI {
   grabCards() {
     const S = G.st();
     return GRAB_PETS.map((g) => { const own = S.grab.owned.includes(g.id), on = S.grab.active === g.id;
-      return `<button class="sh-card grabc ${on ? 'on' : ''}" data-a="grab:${g.id}" style="--sc:${g.emissive}"><span class="sw-big" style="--t:${g.tint};--g:${g.emissive}"><i>🦊</i></span><b>${esc(L(g))}</b><small class="muted">${g.radius}m${g.gold ? ` · +${Math.round(g.gold * 100)}% ${S.lang === 'tr' ? 'altın' : 'gold'}` : ''}</small>${on ? `<small class="ok">${t('active')}</small>` : own ? `<small>${t('use')}</small>` : `<span class="price">${cur('diamond')}${fmt(g.cost)}</span>`}</button>`; }).join('');
+      return `<button class="sh-card grabc ${on ? 'on' : ''}" data-a="grab:${g.id}" style="--sc:${g.emissive}"><img class="grab-img" src="${ICON.grab[g.id]}" alt="" style="filter:drop-shadow(0 0 10px ${g.emissive})"><b>${esc(L(g))}</b><small class="muted">${g.radius}m${g.gold ? ` · +${Math.round(g.gold * 100)}% ${S.lang === 'tr' ? 'altın' : 'gold'}` : ''}</small>${on ? `<small class="ok">${t('active')}</small>` : own ? `<small>${t('use')}</small>` : `<span class="price">${cur('diamond')}${fmt(g.cost)}</span>`}</button>`; }).join('');
   }
   tabPet() {
     const S = G.st();
@@ -596,7 +598,7 @@ export class UI {
       const need = G.petExpNeed(d.lvl);
       top = `<div class="pet-top"><img src="${ICON.pet[ap.id]}" alt="" class="pet-img" style="filter:drop-shadow(0 0 12px ${ap.def.emissive})">
         <div><div class="h-name">${L(ap.def)}</div><div class="muted">${L(stg)} · Lv ${d.lvl}/100 · ${'★'.repeat(Math.min(5, d.stars || 1))}</div>
-        <div class="bar xp big"><i style="width:${(d.exp / need) * 100}%"></i><em>${fmt(d.exp)} / ${fmt(need)}</em></div>
+        <div class="bar xp big"><i style="width:${((d.exp || 0) / need) * 100}%"></i><em>${fmt(d.exp || 0)} / ${fmt(need)}</em></div>
         <div class="small">${t('perk')}: ${S.lang === 'tr' ? ap.def.perkTr : ap.def.perkEn}</div>
         <div class="small muted">${t('atk')} ${fmt(G.petAtk(ap))}</div>
         <button class="btn sm gold" data-a="feed">${t('feed')} ${cur('gold')}${fmt(60 + d.lvl * 25)}</button></div></div>
