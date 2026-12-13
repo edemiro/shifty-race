@@ -1,7 +1,8 @@
 // Icons: 3D renders of heroes/weapons/pets + painted icons for gear, skills, currencies.
 import * as THREE from 'three';
 import { buildCharacter, charNode, fox, CLIPS , foxSkin } from './assets.js';
-import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS , heroLook , GRAB_PETS } from './data.js';
+import { createAnimal } from 'procedural-animals';
+import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS , heroLook , GRAB_PETS , EGGS } from './data.js';
 
 export const ICON = {};
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -49,22 +50,10 @@ export function render3D() {
       ICON.weapon[h.id].push(shot(g, new THREE.Vector3(0, 0, dim * 2.1), new THREE.Vector3(0, 0, 0), 128));
     }
   }
-  ICON.pet = {};
-  for (const p of Object.values(PETS)) {
-    const { obj, clips } = fox();
-    foxSkin(obj, p.id === 'ember_fox' ? null : p.tint, p.emissive, 0.06);
-    obj.scale.setScalar(0.012); obj.rotation.y = 0.9;
-    const m = new THREE.AnimationMixer(obj); m.clipAction(clips[0]).play(); m.update(0.3);
-    ICON.pet[p.id] = shot(obj, new THREE.Vector3(0.2, 0.75, 2.2), new THREE.Vector3(0, 0.38, 0), 160);
-  }
-  ICON.grab = {};
-  for (const p of GRAB_PETS) {
-    const { obj, clips } = fox();
-    foxSkin(obj, p.tint, p.emissive, 0.08);
-    obj.scale.setScalar(0.012); obj.rotation.y = 0.9;
-    const m = new THREE.AnimationMixer(obj); m.clipAction(clips[0]).play(); m.update(0.3);
-    ICON.grab[p.id] = shot(obj, new THREE.Vector3(0.2, 0.75, 2.2), new THREE.Vector3(0, 0.38, 0), 160);
-  }
+  // animal portraits are rendered in the background (procedural-animals builds are async); eggs until then
+  ICON.pet = {}; ICON.grab = {};
+  for (const p of Object.values(PETS)) ICON.pet[p.id] = eggIcon((EGGS.find((e) => e.pet === p.id) || {}).color || p.emissive);
+  for (const p of GRAB_PETS) ICON.grab[p.id] = eggIcon(p.emissive);
   r.dispose();
   r.forceContextLoss();
 }
@@ -201,4 +190,45 @@ export function charmIcon(color) {
   g.strokeStyle = '#ffd23f'; g.lineWidth = 4; g.stroke();
   g.strokeStyle = '#fff8'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, 30); g.moveTo(-26, -15); g.lineTo(26, 15); g.moveTo(26, -15); g.lineTo(-26, 15); g.stroke();
   return c.toDataURL();
+}
+
+// ------------------------------------------------------------------ animal portraits (async, one at a time)
+const portraitQ = [], portraitDone = new Set(), portraitFns = new Set();
+let portraitBusy = false, pr = null;
+export const onPortrait = (f) => portraitFns.add(f);
+export function requestPortraits(list) {
+  for (const [kind, def] of list) { const key = kind + ':' + def.id; if (portraitDone.has(key) || portraitQ.some((q) => q.key === key)) continue; portraitQ.push({ key, kind, def }); }
+  pumpPortraits();
+}
+async function pumpPortraits() {
+  if (portraitBusy) return;
+  portraitBusy = true;
+  while (portraitQ.length) {
+    const q = portraitQ.shift();
+    try { const url = await renderAnimal(q.def); portraitDone.add(q.key); (q.kind === 'pet' ? ICON.pet : ICON.grab)[q.def.id] = url; portraitFns.forEach((f) => f(q)); } catch (e) { console.warn('portrait', e); }
+  }
+  portraitBusy = false;
+}
+async function renderAnimal(def) {
+  const a = await createAnimal(def.species, { seed: def.seed || 1, variant: def.variant, age: 'adult', quality: 'low', ground: () => 0, heading: 0.95 });
+  for (let i = 0; i < 12; i++) a.update(0.05);
+  if (!pr) {
+    const canvas = document.createElement('canvas');
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(192, 192, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#fff6e8', '#4a3a5a', 2.2));
+    const d = new THREE.DirectionalLight('#ffffff', 2.4); d.position.set(3, 5, 4); scene.add(d);
+    const rim = new THREE.DirectionalLight('#ffd9a0', 1.6); rim.position.set(-4, 3, -4); scene.add(rim);
+    pr = { canvas, r, scene, cam: new THREE.PerspectiveCamera(28, 1, 0.02, 50) };
+  }
+  pr.scene.add(a.object);
+  a.object.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(a.object), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const dim = Math.max(sz.x, sz.y, sz.z);
+  pr.cam.position.set(c.x + dim * 0.95, c.y + dim * 0.38, c.z + dim * 1.55); pr.cam.lookAt(c.x, c.y - sz.y * 0.05, c.z);
+  pr.r.render(pr.scene, pr.cam);
+  const url = pr.canvas.toDataURL('image/png');
+  pr.scene.remove(a.object); a.dispose();
+  return url;
 }

@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
+import { createAnimal } from 'procedural-animals';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
 import * as G from './state.js';
@@ -677,7 +678,7 @@ export class World {
     obj.position.copy(hero.pos); obj.rotation.y = hero.yaw;
     hero.actor.play(d.idle);
     this.scene.add(obj);
-    this.buildPet();
+    if (!this.pet || !G.activePet() || this.pet.ap.id !== G.activePet().id) this.buildPet();
     if (!this.grab) this.buildGrab();
     return hero;
   }
@@ -698,7 +699,7 @@ export class World {
     h.obj.position.copy(h.pos); h.obj.rotation.y = h.yaw;
     if (full || true) { this.refreshStats(true); }
     h.actor.play(h.def.idle, { fade: 0 });
-    if (this.pet) { this.pet.pos.copy(h.pos).add(new THREE.Vector3(1.5, 0, 1.5)); this.pet.obj.position.copy(this.pet.pos); }
+    if (this.pet) { this.pet.pos.copy(h.pos).add(new THREE.Vector3(1.5, 0, 1.5)); }
     this.snapCamera = true;
   }
 
@@ -745,30 +746,61 @@ export class World {
     }
     this.updateGrab(dt);
   }
-  buildGrab() {
-    if (this.grab) { this.scene.remove(this.grab.obj); this.grab = null; }
-    const def = G.grabPet();
-    if (!def) return;
-    const { obj, clips } = fox();
-    obj.scale.setScalar(0.017 * def.scale);
-    foxSkin(obj, def.tint, def.emissive, 0.06);
-    // a leather satchel with a gold buckle on its back
-    const spine = obj.getObjectByName('b_Spine02_03');
-    if (spine) {
-      const leather = new THREE.MeshStandardMaterial({ color: '#7a4a26', roughness: 0.85, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#ffcf5a', metalness: 0.8, roughness: 0.3 });
-      for (const sx of [-1, 1]) { const bag = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), leather); bag.scale.set(6, 8, 9); bag.position.set(sx * 9, 8, 0); spine.add(bag); const bk = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 3), gold); bk.position.set(sx * 15, 9, 0); spine.add(bk); }
-      const strap = new THREE.Mesh(new THREE.TorusGeometry(9, 1.2, 4, 12, Math.PI), leather); strap.rotation.set(0, Math.PI / 2, 0); strap.position.set(0, 10, 0); spine.add(strap);
-    }
-    if (def.id === 'spirit' || def.id === 'frost') { const au = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.emissive, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })); au.scale.setScalar(90); au.position.y = 30; obj.add(au); }
-    obj.add(blob(45));
-    const mixer = new THREE.AnimationMixer(obj);
-    const acts = {}; for (const c of clips) acts[c.name] = mixer.clipAction(c);
-    acts.Survey.play();
-    const pos = (this.hero ? this.hero.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(-1.5, 0, 1.2));
-    obj.position.copy(pos);
-    this.grab = { def, obj, mixer, acts, cur: 'Survey', pos, yaw: 0, target: null };
-    this.scene.add(obj);
+  // ---------------------------------------------------------------- animals (procedural-animals)
+  // Each animal lives in its own scaled group (the library wants an identity transform on its object),
+  // so a 1.5× bear is simply a bear in a 1.5× space. Positions are converted to that space.
+  async spawnBeast(spec, scale, pos, quality = 'medium') {
+    const group = new THREE.Group(); group.scale.setScalar(scale);
+    const a = await createAnimal(spec.species, { seed: spec.seed || 1, variant: spec.variant, age: 'adult', quality, position: pos.clone().divideScalar(scale), heading: 0, ground: () => 0 });
+    group.add(a.object);
+    a.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return { a, group, scale };
   }
+  beastFx(color, n) {
+    const fx = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshBasicMaterial({ map: TEX.rune, color, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; fx.add(ring); fx.userData.ring = ring;
+    fx.userData.motes = [];
+    for (let i = 0; i < n; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(0.22); fx.add(sp); fx.userData.motes.push(sp); }
+    return fx;
+  }
+  steerBeast(p, dt, goal, maxSpeed, faceYaw = null) {
+    const dx = goal.x - p.pos.x, dz = goal.z - p.pos.z, d = Math.hypot(dx, dz);
+    const prev = p.pos.clone();
+    if (d > 0.3) {
+      const sp = Math.min(maxSpeed, d > 6 ? maxSpeed : d > 2 ? maxSpeed * 0.7 : maxSpeed * 0.35);
+      const st = Math.min(d, sp * dt);
+      p.pos.x += (dx / d) * st; p.pos.z += (dz / d) * st;
+      p.yaw = Math.atan2(dx, dz);
+    } else if (faceYaw !== null) p.yaw = faceYaw;
+    if (d > 30) { p.pos.copy(goal); prev.copy(goal); }
+    this.collide(p.pos, 0.45);
+    const S = p.b.scale;
+    p.vel.subVectors(p.pos, prev).divideScalar(Math.max(1e-3, dt) * S);
+    p.b.a.follow(tmp.copy(p.pos).divideScalar(S), p.vel, { heading: p.yaw });
+    p.b.a.update(dt);
+    if (p.fx) {
+      p.fx.position.set(p.pos.x, 0, p.pos.z);
+      p.fx.userData.ring.rotation.z += dt * 0.8;
+      p.fx.userData.motes.forEach((sp, i) => { const ang = this.t * 1.5 + i * 1.1; sp.position.set(Math.cos(ang) * 0.9, 0.6 + Math.sin(this.t * 2 + i) * 0.3, Math.sin(ang) * 0.9); sp.material.opacity = 0.45 + 0.45 * Math.sin(this.t * 4 + i); });
+    }
+  }
+  async buildGrab() {
+    const token = (this.grabToken = (this.grabToken || 0) + 1);
+    const def = G.grabPet();
+    if (!def) { this.removeGrab(); return; }
+    const h = this.hero;
+    const pos = this.grab ? this.grab.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(-1.5, 0, 1.2));
+    let b;
+    try { b = await this.spawnBeast(def, def.id === 'golden' ? 1.15 : 1.35, pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
+    if (token !== this.grabToken) { b.a.dispose(); return; }
+    this.removeGrab();
+    this.scene.add(b.group);
+    const fx = this.beastFx(def.emissive, def.id === 'spirit' || def.id === 'frost' ? 6 : 0);
+    this.scene.add(fx);
+    this.grab = { def, b, fx, pos, vel: new THREE.Vector3(), yaw: 0, target: null };
+  }
+  removeGrab() { if (this.grab) { this.scene.remove(this.grab.b.group); this.scene.remove(this.grab.fx); this.grab.b.a.dispose(); this.grab = null; } }
   updateGrab(dt) {
     const p = this.grab, h = this.hero;
     if (!p || !h) return;
@@ -778,60 +810,33 @@ export class World {
       for (const d of this.drops) { const dd = (d.pos.x - h.pos.x) ** 2 + (d.pos.z - h.pos.z) ** 2; if (dd < bd) { bd = dd; best = d; } }
       p.target = best;
     }
-    let goal, speed = Math.min(8.5, 4.5 + p.def.speed * 0.25);
-    if (p.target) goal = p.target.pos;
-    else { goal = tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.7, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.7); speed = Math.min(speed, 5); }
-    const dx = goal.x - p.pos.x, dz = goal.z - p.pos.z, d = Math.hypot(dx, dz);
-    let anim = 'Survey';
-    if (d > (p.target ? 0.5 : 0.6)) {
-      const st = Math.min(d, speed * dt * (d > 25 ? 2.5 : 1));
-      p.pos.x += (dx / d) * st; p.pos.z += (dz / d) * st; p.yaw = Math.atan2(dx, dz);
-      anim = p.target || d > 3 ? 'Run' : 'Walk';
-      p.animSpeed = anim === 'Run' ? Math.min(4.2, speed / 1.5) : Math.min(3, speed / 1.4);
-    } else if (p.target) this.collect(p.target, 'pet');
-    if (d > 60) p.pos.copy(h.pos);
-    if (p.cur !== anim && p.acts[anim]) { p.acts[anim].reset().play(); p.acts[anim].crossFadeFrom(p.acts[p.cur], 0.15, false); p.cur = anim; }
-    p.obj.position.copy(p.pos);
-    p.obj.rotation.y += angDiff(p.obj.rotation.y, p.yaw) * Math.min(1, dt * 10);
-    if (p.acts[anim]) p.acts[anim].timeScale = anim === 'Survey' ? 1 : p.animSpeed || 1;
-    p.mixer.update(dt);
+    const speed = Math.min(8.5, 4.5 + p.def.speed * 0.25);
+    const goal = p.target ? p.target.pos : tmp2.set(h.pos.x - Math.sin(h.yaw + 0.9) * 1.8, 0, h.pos.z - Math.cos(h.yaw + 0.9) * 1.8);
+    if (p.target && Math.hypot(p.target.pos.x - p.pos.x, p.target.pos.z - p.pos.z) < 0.7) this.collect(p.target, 'pet');
+    this.steerBeast(p, dt, goal, p.target ? speed : Math.min(speed, 5.5));
   }
 
   // ---------------------------------------------------------------- pet
-  buildPet() {
-    if (this.pet) { this.scene.remove(this.pet.obj); this.pet = null; }
+  async buildPet() {
+    const token = (this.petToken = (this.petToken || 0) + 1);
     const ap = G.activePet();
-    if (!ap) return;
-    const { obj, clips } = fox();
-    const def = ap.def;
+    if (!ap) { this.removePet(); return; }
+    const h = this.hero;
     const stage = G.petStage(ap.data.lvl);
-    const s = 0.017 * def.scale * stage.scale;
-    obj.scale.setScalar(s);
-    if (ap.id === 'shadow_cat') obj.scale.set(s * 0.95, s * 0.9, s * 1.15);
-    foxSkin(obj, ap.id === 'ember_fox' ? null : def.tint, def.emissive, 0.04 + 0.05 * PETS_STAGE_IDX(ap.data.lvl));
-    // sparkling motes around evolved pets
-    if (PETS_STAGE_IDX(ap.data.lvl) >= 1) for (let i = 0; i < 6; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.emissive, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(14); sp.userData.ph = i; obj.add(sp); (obj.userData.motes ||= []).push(sp); }
-    obj.add(blob(60));
-    if (def.wings) {
-      const spine = obj.getObjectByName('b_Spine02_03');
-      if (spine) for (const sx of [-1, 1]) {
-        const w = new THREE.Mesh(new THREE.ConeGeometry(18, 60, 3), new THREE.MeshStandardMaterial({ color: '#b48cff', emissive: '#ffd23f', emissiveIntensity: 0.4, side: THREE.DoubleSide }));
-        w.position.set(sx * 20, 15, 0); w.rotation.set(0, 0, sx * 1.2); spine.add(w);
-      }
-    }
-    const mixer = new THREE.AnimationMixer(obj);
-    const acts = {}; for (const c of clips) acts[c.name] = mixer.clipAction(c);
-    acts.Survey.play();
-    const pos = (this.hero ? this.hero.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(1.5, 0, 1.5));
-    obj.position.copy(pos);
-    if (PETS_STAGE_IDX(ap.data.lvl) >= 3) {
-      const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.emissive, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 }));
-      aura.scale.setScalar(120); aura.position.y = 40; obj.add(aura);
-    }
-    this.pet = { ap, obj, mixer, acts, cur: 'Survey', pos, yaw: 0, assistT: 2, count: 0, lunge: 0 };
-    this.scene.add(obj);
+    const scale = (1.15 + 0.55 * stage.scale) * (ap.def.scale || 1);
+    const pos = this.pet ? this.pet.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(1.5, 0, 1.5));
+    let b;
+    try { b = await this.spawnBeast(ap.def, scale, pos, 'medium'); } catch (e) { console.warn('pet', e); return; }
+    if (token !== this.petToken) { b.a.dispose(); return; }
+    this.removePet();
+    this.scene.add(b.group);
+    const fx = this.beastFx(ap.def.emissive, 3 + PETS_STAGE_IDX(ap.data.lvl) * 3);
+    this.scene.add(fx);
+    const p = { ap, b, fx, pos, vel: new THREE.Vector3(), yaw: 0, assistT: 2, count: 0, pending: null };
+    b.a.on('attackHit', () => { if (p.pending) { const t = p.pending; p.pending = null; this.petHit(p, t); } });
+    this.pet = p;
   }
-  petAnim(name) { const p = this.pet; if (!p || p.cur === name) return; p.acts[name].reset().play(); p.acts[name].crossFadeFrom(p.acts[p.cur], 0.2, false); p.cur = name; }
+  removePet() { if (this.pet) { this.scene.remove(this.pet.b.group); this.scene.remove(this.pet.fx); this.pet.b.a.dispose(); this.pet = null; } }
 
   // ---------------------------------------------------------------- input
   bindInput() {
@@ -1453,7 +1458,7 @@ export class World {
     }
   }
   petHit(p, t) {
-    const h = this.hero; if (!h || t.state === 'dead') return;
+    const h = this.hero; if (!h || !t || t.state === 'dead') return;
     p.count++;
     const ap = p.ap;
     let mult = G.petAtk(ap) / Math.max(1, h.stats.atk);
@@ -1461,55 +1466,31 @@ export class World {
     if (ap.def.perk === 'burn') mult *= 2;
     if (ap.def.perk === 'nova' && p.count % 5 === 0) { mult *= 4; this.vfx.ring(t.pos, '#ffd23f', 3, 0.5); }
     this.damage(t, mult, { color, silent: true });
-    this.vfx.slash(t.pos, p.yaw, color, 1.4);
-    this.vfx.burst(t.pos.clone().setY(0.7), color, 10, 0.35, 3.5, 2);
+    this.vfx.slash(t.pos, p.yaw, color, 1.6);
+    this.vfx.burst(t.pos.clone().setY(0.7), color, 12, 0.35, 3.5, 2);
     sfx('hit');
   }
   updatePet(dt) {
     const p = this.pet, h = this.hero;
     if (!p || !h) return;
     p.assistT -= dt;
-    let goal, fight = null;
     const t = h.target && h.target.state !== 'dead' ? h.target : null;
     if (t && t.pos.distanceTo(h.pos) < 16) {
-      // pick a spot beside the target on the pet's own side, stop there and attack
+      // stand beside the target on our own side, face it and attack with the animal's real attack action
       const side = Math.atan2(p.pos.x - t.pos.x, p.pos.z - t.pos.z);
-      const R = (t.radius || 0.6) + 0.95;
-      goal = new THREE.Vector3(t.pos.x + Math.sin(side) * R, 0, t.pos.z + Math.cos(side) * R);
-      if (p.pos.distanceTo(t.pos) < R + 0.45) { goal = p.pos.clone(); fight = t; }
+      const R = (t.radius || 0.6) + 0.8 * p.b.scale;
+      const spot = new THREE.Vector3(t.pos.x + Math.sin(side) * R, 0, t.pos.z + Math.cos(side) * R);
+      const face = Math.atan2(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
+      const close = p.pos.distanceTo(t.pos) < R + 0.5;
+      this.steerBeast(p, dt, close ? p.pos : spot, 7.5, face);
+      if (close && p.assistT <= 0) {
+        p.assistT = 1.6; p.pending = t;
+        p.b.a.play('attack', { target: tmp2.copy(t.pos).divideScalar(p.b.scale).setY(0.5) }).catch(() => {});
+        this.later(0.7, () => { if (p.pending === t) { p.pending = null; this.petHit(p, t); } }); // fallback if no hit event
+      }
     } else {
-      goal = h.pos.clone().add(new THREE.Vector3(Math.sin(h.yaw + 2.4) * 2, 0, Math.cos(h.yaw + 2.4) * 2));
+      this.steerBeast(p, dt, tmp2.set(h.pos.x + Math.sin(h.yaw + 2.4) * 2.2, 0, h.pos.z + Math.cos(h.yaw + 2.4) * 2.2), 7);
     }
-    if (fight) {
-      p.yaw += angDiff(p.yaw, Math.atan2(fight.pos.x - p.pos.x, fight.pos.z - p.pos.z)) * Math.min(1, dt * 10);
-      if (!p.pounce && p.assistT <= 0) { p.assistT = 1.5; p.pounce = { t: 0, hit: false, tgt: fight }; }
-    }
-    if (p.pounce) {
-      const P = p.pounce; P.t += dt; const k = Math.min(1, P.t / 0.42);
-      if (!P.hit && k >= 0.45) { P.hit = true; this.petHit(p, P.tgt); }
-      p.pounceOff = Math.sin(k * Math.PI) * 0.7; p.pitch = Math.sin(k * Math.PI) * 0.25;
-      if (k >= 1) { p.pounce = null; p.pounceOff = 0; p.pitch = 0; }
-    }
-    const d = Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z);
-    let anim = 'Survey';
-    if (d > 0.4) {
-      const sp = d > 6 ? 6.5 : d > 2 ? 4.8 : 2.4;
-      const a = Math.atan2(goal.x - p.pos.x, goal.z - p.pos.z);
-      p.yaw += angDiff(p.yaw, a) * Math.min(1, dt * 8);
-      p.pos.x += Math.sin(a) * Math.min(d, sp * dt); p.pos.z += Math.cos(a) * Math.min(d, sp * dt);
-      anim = sp > 4 ? 'Run' : 'Walk';
-      p.animSpeed = anim === 'Run' ? Math.min(4.2, sp / 1.5) : Math.min(3, sp / 1.4);
-    }
-    if (d > 25) p.pos.copy(h.pos);
-    this.collide(p.pos, 0.4);
-    this.petAnim(anim);
-    if (p.acts[anim]) p.acts[anim].timeScale = anim === 'Survey' ? 1 : p.animSpeed || 1;
-    p.lunge = Math.max(0, p.lunge - dt);
-    const po = p.pounceOff || 0;
-    p.obj.position.set(p.pos.x + Math.sin(p.yaw) * po, po * 0.25, p.pos.z + Math.cos(p.yaw) * po);
-    p.obj.rotation.set(p.pitch || 0, p.yaw, 0, 'YXZ');
-    if (p.obj.userData.motes) p.obj.userData.motes.forEach((sp, i) => { const a = this.t * 1.6 + i * 1.05; sp.position.set(Math.cos(a) * 45, 40 + Math.sin(this.t * 2.2 + i) * 15, Math.sin(a) * 45); sp.material.opacity = 0.5 + 0.5 * Math.sin(this.t * 4 + i); });
-    p.mixer.update(dt);
   }
   updateCamera(dt) {
     const h = this.hero;

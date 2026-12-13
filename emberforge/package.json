@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",
+    "procedural-animals": "github:majidmanzarpour/threejs-procedural-animals",
     "three": "^0.187.0"
   },
   "devDependencies": {

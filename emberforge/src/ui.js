@@ -5,7 +5,7 @@ import { GRAB_PETS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed, WINGS, SPECIALS, BOOSTS, UNIQUES, PLAYER_NAMES } from './data.js';
 import { wingTexture, HALF } from './world.js';
 import { SVG } from './svg.js';
-import { ICON, gearIcon, rarityBg, skillIcon, skillIconRound, eggIcon, charmIcon } from './icons.js';
+import { ICON, gearIcon, rarityBg, skillIcon, skillIconRound, eggIcon, charmIcon, requestPortraits, onPortrait } from './icons.js';
 import { sfx, setMusic, setSfx, playMusic } from './audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,6 +44,8 @@ export class UI {
     world.on('chest', () => this.refreshWallet());
     world.on('region', (r) => { this.toast(L(r), 'region'); this.drawMinimapBase(); playMusic('neon'); });
     world.on('notice', (n) => this.notice(n));
+    onPortrait(() => { clearTimeout(this.portraitT); this.portraitT = setTimeout(() => { if (this.tab === 'pet') this.refreshTab(); if (this.modal.querySelector('.shop') && this.shopTab === 'grab') this.shopModal('grab'); }, 250); });
+    setTimeout(() => requestPortraits([...(G.activePet() ? [['pet', G.activePet().def]] : []), ...(G.grabPet() ? [['grab', G.grabPet()]] : []), ...Object.values(PETS).map((p) => ['pet', p]), ...GRAB_PETS.map((p) => ['grab', p])]), 3500);
     world.on('log', (text, color) => this.log(text, color));
     world.on('loot', (it, res) => { this.refreshWallet(); if (res === 'equip' && this.tab === 'hero') this.refreshTab(); else if (this.tab === 'bag' && !this.bagRefreshT) this.bagRefreshT = setTimeout(() => { this.bagRefreshT = null; if (this.tab === 'bag') this.refreshTab(); }, 600); if (it.rarity >= 5) this.notice({ kind: 'kill', html: '', player: G.playerName(), name: { en: 'a Mythic item', tr: 'Mitik bir eşya' }, color: '#ff4d6a', found: true }); });
     world.on('kill', (m) => { if (m.kind === 'boss') { this.toast(`${L(m.name)} ✓`, 'gold'); playMusic('neon'); } if (this.tab === 'quests') this.refreshTab(); });

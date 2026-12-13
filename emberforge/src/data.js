@@ -187,17 +187,26 @@ export const CHARMS = [
   { id: 'hollow_mask', region: 'shadow', en: 'Hollow Mask', tr: 'Boş Maske', stat: 'lifesteal', val: 0.04, color: '#d6c2ff' },
 ];
 
+// Pets are procedural animals (procedural-animals, MIT): species + variant + seed pick the individual.
 export const PETS = {
-  ember_fox: { id: 'ember_fox', egg: 'amber', en: 'Ember Fox', tr: 'Kor Tilki', tint: '#ffffff', emissive: '#ff5a1f', scale: 1, perk: 'burn', perkEn: 'Assist hits burn for 2× damage', perkTr: 'Yardım saldırıları 2× yakar' },
-  frost_wolf: { id: 'frost_wolf', egg: 'frost', en: 'Frost Wolf', tr: 'Ayaz Kurt', tint: '#dfefff', emissive: '#7fd8ff', scale: 1.15, perk: 'guard', perkEn: '−12% damage taken', perkTr: 'Alınan hasar −%12' },
-  shadow_cat: { id: 'shadow_cat', egg: 'shadow', en: 'Shadow Panther', tr: 'Gölge Panter', tint: '#3a3346', emissive: '#a86bff', scale: 1.05, perk: 'crit', perkEn: '+12% crit chance', perkTr: '+%12 kritik şansı' },
-  star_drake: { id: 'star_drake', egg: 'star', en: 'Star Drake', tr: 'Yıldız Ejder', tint: '#b48cff', emissive: '#ffd23f', scale: 1.1, perk: 'nova', perkEn: 'Every 5th assist: 4× star burst', perkTr: 'Her 5. yardım: 4× yıldız patlaması', wings: true },
+  ember_fox: { id: 'ember_fox', egg: 'amber', species: 'fox', variant: 'red', seed: 3, en: 'Ember Fox', tr: 'Kor Tilki', tint: '#ffffff', emissive: '#ff5a1f', scale: 1.25, perk: 'burn', perkEn: 'Assist hits burn for 2× damage', perkTr: 'Yardım saldırıları 2× yakar' },
+  frost_wolf: { id: 'frost_wolf', egg: 'frost', species: 'wolf', variant: 'pale', seed: 2, en: 'Frost Wolf', tr: 'Ayaz Kurt', tint: '#dfefff', emissive: '#7fd8ff', scale: 1.05, perk: 'guard', perkEn: '−12% damage taken', perkTr: 'Alınan hasar −%12' },
+  wild_boar: { id: 'wild_boar', egg: 'wild', species: 'boar', variant: 'adult', seed: 4, en: 'Tusk Boar', tr: 'Yaban Domuzu', tint: '#a0703a', emissive: '#ffae2b', scale: 1.05, perk: 'burn', perkEn: 'Charges hit 2× harder', perkTr: 'Hücumları 2× sert vurur' },
+  shadow_cat: { id: 'shadow_cat', egg: 'shadow', species: 'cheetah', seed: 5, en: 'Shadow Cheetah', tr: 'Gölge Çita', tint: '#3a3346', emissive: '#a86bff', scale: 1, perk: 'crit', perkEn: '+12% crit chance', perkTr: '+%12 kritik şansı' },
+  grizzly: { id: 'grizzly', egg: 'bear', species: 'bear', variant: 'grizzly', seed: 3, en: 'Grizzly Bear', tr: 'Boz Ayı', tint: '#8a5a32', emissive: '#ffb347', scale: 1, perk: 'guard', perkEn: '−12% damage taken', perkTr: 'Alınan hasar −%12' },
+  star_drake: { id: 'star_drake', egg: 'star', species: 'lion', variant: 'white', seed: 2, en: 'Star Lion', tr: 'Yıldız Aslanı', tint: '#f4f0ff', emissive: '#ffd23f', scale: 1, perk: 'nova', perkEn: 'Every 5th assist: 4× star burst', perkTr: 'Her 5. yardım: 4× yıldız patlaması' },
+  lion: { id: 'lion', egg: 'sun', species: 'lion', variant: 'tawny', seed: 7, en: 'King Lion', tr: 'Kral Aslan', tint: '#d9a24a', emissive: '#ff8a2a', scale: 1, perk: 'burn', perkEn: 'Roaring bites: 2× damage', perkTr: 'Kükreyen ısırık: 2× hasar' },
+  black_bear: { id: 'black_bear', egg: 'night', species: 'bear', variant: 'black', seed: 6, en: 'Night Bear', tr: 'Kara Ayı', tint: '#2a2430', emissive: '#c08bff', scale: 1.05, perk: 'crit', perkEn: '+12% crit chance', perkTr: '+%12 kritik şansı' },
 };
 export const EGGS = [
   { id: 'amber', pet: 'ember_fox', en: 'Amber Egg', tr: 'Kehribar Yumurta', color: '#ff9a3d', cost: 0 },
   { id: 'frost', pet: 'frost_wolf', en: 'Frost Egg', tr: 'Buz Yumurta', color: '#7fd8ff', cost: 60 },
+  { id: 'wild', pet: 'wild_boar', en: 'Wild Egg', tr: 'Yaban Yumurta', color: '#c08a4a', cost: 90 },
   { id: 'shadow', pet: 'shadow_cat', en: 'Shadow Egg', tr: 'Gölge Yumurta', color: '#8a5bd6', cost: 120 },
+  { id: 'bear', pet: 'grizzly', en: 'Bear Egg', tr: 'Ayı Yumurtası', color: '#a0703a', cost: 160 },
   { id: 'star', pet: 'star_drake', en: 'Star Egg', tr: 'Yıldız Yumurta', color: '#ffd23f', cost: 200 },
+  { id: 'sun', pet: 'lion', en: 'Sun Egg', tr: 'Güneş Yumurtası', color: '#ff8a2a', cost: 260 },
+  { id: 'night', pet: 'black_bear', en: 'Night Egg', tr: 'Gece Yumurtası', color: '#5a4a7a', cost: 320 },
 ];
 export const PET_STAGES = [
   { lvl: 1, en: 'Cub', tr: 'Yavru', scale: 0.62 },
@@ -279,10 +288,10 @@ export const UNIQUES = {
 };
 // Collector pets: follow you and pick up loot into your bag (Silkroad "grab pet")
 export const GRAB_PETS = [
-  { id: 'apprentice', en: 'Satchel Fox', tr: 'Heybeli Tilki', tint: '#d9a066', emissive: '#ffb347', radius: 12, speed: 8, gold: 0, cost: 0, scale: 0.55 },
-  { id: 'golden', en: 'Golden Fox', tr: 'Altın Tilki', tint: '#ffd86a', emissive: '#ffc23d', radius: 18, speed: 11, gold: 0.1, cost: 800, scale: 0.6 },
-  { id: 'frost', en: 'Frost Fox', tr: 'Ayaz Tilkisi', tint: '#bfefff', emissive: '#7fd8ff', radius: 24, speed: 13, gold: 0.15, cost: 1600, scale: 0.6 },
-  { id: 'spirit', en: 'Spirit Fox', tr: 'Ruh Tilkisi', tint: '#c9a6ff', emissive: '#a86bff', radius: 32, speed: 16, gold: 0.25, cost: 3000, scale: 0.62 },
+  { id: 'apprentice', species: 'fox', variant: 'red', seed: 8, en: 'Satchel Fox', tr: 'Heybeli Tilki', tint: '#d9a066', emissive: '#ffb347', radius: 12, speed: 8, gold: 0, cost: 0, scale: 0.55 },
+  { id: 'golden', species: 'dog', variant: 'retriever', seed: 2, en: 'Golden Retriever', tr: 'Altın Köpek', tint: '#ffd86a', emissive: '#ffc23d', radius: 18, speed: 11, gold: 0.1, cost: 800, scale: 0.6 },
+  { id: 'frost', species: 'fox', variant: 'silver', seed: 5, en: 'Silver Fox', tr: 'Gümüş Tilki', tint: '#bfefff', emissive: '#7fd8ff', radius: 24, speed: 13, gold: 0.15, cost: 1600, scale: 0.6 },
+  { id: 'spirit', species: 'cat', variant: 'black', seed: 4, en: 'Spirit Cat', tr: 'Ruh Kedisi', tint: '#c9a6ff', emissive: '#a86bff', radius: 32, speed: 16, gold: 0.25, cost: 3000, scale: 0.62 },
 ];
 export const PLAYER_NAMES = ['DemirYumruk', 'KaraŞimşek', 'BozKurt42', 'GeceKuşu', 'Ejderhan', 'ZümrütOkçu', 'SessizRüzgar', 'KorUstası', 'Selin_Ok', 'Tengri', 'AyYıldız', 'KılıçBey', 'Asena', 'FırtınaKız', 'Shadowfox', 'IronMaiden', 'Valkyr', 'Mert_TR', 'Elif.ok', 'Alparslan', 'ToprakAna', 'Kaan99', 'DarkMage', 'Yasemin', 'Kuzgun'];
 
