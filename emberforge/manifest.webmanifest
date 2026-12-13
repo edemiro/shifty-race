@@ -1,7 +1,7 @@
 {
-  "name": "Emberforge",
-  "short_name": "Emberforge",
-  "description": "Forge legendary gear, hunt monsters across six regions, evolve your hero and pets.",
+  "name": "Ejder Yolu — Dragon Road",
+  "short_name": "Ejder Yolu",
+  "description": "Walk the Dragon Road: hunt beasts and uniques across six realms, collect gear, wings and pets.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
