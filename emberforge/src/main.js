@@ -8,7 +8,7 @@ import { loadAll } from './assets.js';
 import { render3D, currencyIcons } from './icons.js';
 import * as G from './state.js';
 import { World } from './world.js';
-import { UI, heroSelect } from './ui.js';
+import { UI, heroSelect, titleScreen } from './ui.js';
 import { unlock, setMusic, setSfx, playMusic } from './audio.js';
 import { t } from './i18n.js';
 
@@ -47,7 +47,7 @@ window.__applyFullFix = applyFullFix;
 applyFullFix();
 remeasure();
 const ui = document.getElementById('ui');
-ui.innerHTML = `<div class="loading"><h1>EMBERFORGE</h1><div class="bar xp big"><i style="width:4%"></i></div><p>${t('loading')}</p></div>`;
+ui.innerHTML = `<div class="loading"><h1>EJDER YOLU</h1><p class="sub">DRAGON ROAD</p><div class="bar xp big"><i style="width:4%"></i></div><p>${t('loading')}</p></div>`;
 const bar = ui.querySelector('.bar i');
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
@@ -64,7 +64,10 @@ async function boot() {
   bar.style.width = '96%';
   if (!S.hero) heroSelect((id) => { S.hero = id; S.seenSelect2 = true; G.save(true); start(); });
   else if (!S.seenSelect2) heroSelect((id) => { if (id !== S.hero) G.switchHero(id); S.seenSelect2 = true; G.save(true); start(); }, S.hero);
-  else start();
+  else {
+    const title = () => titleScreen(() => start(), () => heroSelect((id) => { if (id !== S.hero) G.switchHero(id); G.save(true); title(); }, S.hero));
+    title();
+  }
 }
 
 function start() {
@@ -104,7 +107,7 @@ function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(true); });
   window.__game = { world, app, G };
 }
-boot().catch((e) => { ui.innerHTML = `<div class="loading"><h1>EMBERFORGE</h1><p>Failed to load: ${String(e.message || e)}</p></div>`; console.error(e); });
+boot().catch((e) => { ui.innerHTML = `<div class="loading"><h1>EJDER YOLU</h1><p>Failed to load: ${String(e.message || e)}</p></div>`; console.error(e); });
 
 if ('serviceWorker' in navigator && !import.meta.env.DEV) {
   addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

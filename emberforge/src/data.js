@@ -138,26 +138,32 @@ for (const [id, h] of Object.entries(HEROES)) if (!WEAPON_NAMES[id]) WEAPON_NAME
 // Regions: 20 levels each. tint = monster tint, glow = elite/boss emissive
 export const REGIONS = [
   { id: 'vale', min: 1, max: 20, en: 'Verdant Vale', tr: 'Yeşil Vadi', ground: ['#6f9a45', '#5f8a3b', '#86ad55'], path: '#b59a6a', sky: 'day', fog: '#bcd3e6',
+    beasts: [['beast:wolf:grey:1', 'Gray Wolf', 'Boz Kurt'], ['beast:boar:adult:2', 'Wild Boar', 'Yaban Domuzu'], ['beast:wolf:tawny:2', 'Steppe Wolf', 'Bozkır Kurdu']],
     props: { trees: ['tree_single_A', 'tree_single_B', 'trees_A_medium', 'trees_A_small'], rocks: ['rock_single_A', 'rock_single_B'], extra: ['building_home_A_blue', 'building_home_B_red', 'building_windmill_yellow', 'building_well_blue', 'tent', 'barrel', 'crate_A_big', 'fence_wood_straight', 'sack', 'wheelbarrow'] },
     mobs: [['Skeleton_Minion', 'Bone Minion', 'Kemik Uşak'], ['Skeleton_Rogue', 'Grave Rogue', 'Mezar Haydudu'], ['Skeleton_Warrior', 'Rattle Warrior', 'Takırtı Savaşçı'], ['Skeleton_Mage', 'Hex Mage', 'Lanet Büyücü']],
     boss: ['Skeleton_Warrior', 'Bone King', 'Kemik Kral'], tint: '#ffffff', glow: '#ffd36a' },
   { id: 'jade', min: 21, max: 40, en: 'Jade Forest', tr: 'Yeşim Ormanı', ground: ['#3f6b35', '#355d2e', '#4d7c3d'], path: '#7a6a48', sky: 'day', fog: '#9fc0a8',
+    beasts: [['beast:bear:eurasian:1', 'Forest Bear', 'Orman Ayısı'], ['beast:wolf:black:1', 'Black Wolf', 'Kara Kurt'], ['beast:boar:yearling:3', 'Thicket Boar', 'Çalı Domuzu']],
     props: { trees: ['trees_A_large', 'trees_B_large', 'trees_B_medium', 'tree_single_B'], rocks: ['rock_single_C', 'rock_single_D', 'hill_single_A'], extra: ['building_watermill_yellow', 'building_mine_red', 'resource_lumber', 'tent', 'waterplant_A'] },
     mobs: [['Skeleton_Minion', 'Mossbone', 'Yosun Kemik'], ['Skeleton_Rogue', 'Thorn Stalker', 'Diken Avcısı'], ['Skeleton_Warrior', 'Root Warden', 'Kök Bekçisi'], ['Skeleton_Mage', 'Sap Witch', 'Özsu Cadısı']],
     boss: ['Skeleton_Warrior', 'Elder Root', 'Kadim Kök'], tint: '#b8f0a0', glow: '#7dff8a' },
   { id: 'frost', min: 41, max: 60, en: 'Frost Peaks', tr: 'Kırağı Dağları', ground: ['#e9f1f7', '#d6e3ee', '#f6fbff'], path: '#a9bccb', sky: 'cold', fog: '#d9e6f2',
+    beasts: [['beast:wolf:pale:3', 'Snow Wolf', 'Kar Kurdu'], ['beast:bear:coastal:2', 'Frost Bear', 'Ayaz Ayısı'], ['beast:wolf:grey:4', 'Ice Fang', 'Buz Dişi']],
     props: { trees: ['trees_B_large', 'trees_B_medium', 'tree_pine_yellow_large'], rocks: ['rock_single_E', 'rock_single_A', 'mountain_B'], extra: ['building_tower_A_green', 'tent', 'crate_A_big', 'barrel'] },
     mobs: [['Skeleton_Minion', 'Frostbone', 'Buz Kemik'], ['Skeleton_Rogue', 'Rime Stalker', 'Kırağı Avcısı'], ['Skeleton_Warrior', 'Glacier Guard', 'Buzul Muhafız'], ['Skeleton_Mage', 'Frost Witch', 'Ayaz Cadısı']],
     boss: ['Skeleton_Warrior', 'Ymir Lich', 'Ymir Liç'], tint: '#a9dcff', glow: '#7fd8ff' },
   { id: 'ember', min: 61, max: 80, en: 'Ember Wastes', tr: 'Kor Çorakları', ground: ['#3e3330', '#312927', '#4c3d37'], path: '#6a4532', sky: 'ember', fog: '#5a2c22',
+    beasts: [['beast:spider:tarantula:1', 'Cinder Spider', 'Kor Örümceği'], ['beast:boar:adult:5', 'Magma Boar', 'Magma Domuzu'], ['beast:bear:grizzly:4', 'Ash Bear', 'Kül Ayısı']],
     props: { trees: ['tree_dead_large', 'tree_dead_medium'], rocks: ['rock_single_B', 'rock_single_D', 'mountain_A', 'mountain_C'], extra: ['torch_lit', 'pillar', 'skull', 'ribcage', 'post_skull'] },
     mobs: [['Skeleton_Minion', 'Cinderling', 'Kor Uşak'], ['Skeleton_Rogue', 'Ash Reaver', 'Kül Yağmacı'], ['Skeleton_Warrior', 'Magma Knight', 'Magma Şövalye'], ['Skeleton_Mage', 'Flame Hexer', 'Alev Büyücü']],
     boss: ['Skeleton_Warrior', 'Ifrit Lord', 'İfrit Lordu'], tint: '#ffb08a', glow: '#ff5a1f' },
   { id: 'sun', min: 81, max: 100, en: 'Sunscorch Ruins', tr: 'Güneş Harabeleri', ground: ['#d9b97a', '#cba866', '#e6c98d'], path: '#b8925a', sky: 'hot', fog: '#ead2a0',
+    beasts: [['beast:lion:tawny:2', 'Desert Lion', 'Çöl Aslanı'], ['beast:cheetah::1', 'Dune Cheetah', 'Kum Çitası'], ['beast:spider:wolf:2', 'Sand Spider', 'Kum Örümceği']],
     props: { trees: ['tree_pine_orange_large', 'tree_dead_medium'], rocks: ['rock_single_C', 'rock_single_E', 'hill_single_B'], extra: ['pillar_decorated', 'pillar', 'crypt', 'banner_patternA_red', 'barrel_large', 'crates_stacked'] },
     mobs: [['Skeleton_Minion', 'Dune Minion', 'Kum Uşak'], ['Skeleton_Rogue', 'Sand Reaver', 'Kum Yağmacı'], ['Skeleton_Warrior', 'Sun Templar', 'Güneş Tapınakçısı'], ['Skeleton_Mage', 'Mirage Mage', 'Serap Büyücü']],
     boss: ['Skeleton_Warrior', 'Pharaoh Rex', 'Firavun Reks'], tint: '#ffe2a0', glow: '#ffd23f' },
   { id: 'shadow', min: 101, max: 120, en: 'Shadow Necropolis', tr: 'Gölge Nekropolü', ground: ['#423d50', '#383345', '#4d475e'], path: '#5e4c78', sky: 'night', fog: '#2e2648',
+    beasts: [['beast:bear:black:3', 'Shade Bear', 'Gölge Ayısı'], ['beast:spider:tarantula:4', 'Void Spider', 'Boşluk Örümceği'], ['beast:wolf:black:5', 'Night Wolf', 'Gece Kurdu']],
     props: { trees: ['tree_dead_large', 'tree_dead_medium', 'tree_pine_orange_large'], rocks: ['rock_single_D', 'gravestone', 'grave_A'], extra: ['crypt', 'lantern_standing', 'shrine_candles', 'post_skull', 'fence_broken', 'pumpkin_orange_jackolantern', 'arch_gate', 'candle_triple'] },
     mobs: [['Skeleton_Minion', 'Void Minion', 'Boşluk Uşak'], ['Skeleton_Rogue', 'Night Stalker', 'Gece Avcısı'], ['Skeleton_Warrior', 'Grave Champion', 'Mezar Şampiyonu'], ['Skeleton_Mage', 'Shadow Archon', 'Gölge Arkon']],
     boss: ['Skeleton_Warrior', 'The Hollow King', 'Boş Kral'], tint: '#c9a6ff', glow: '#a86bff' },
@@ -279,17 +285,17 @@ export const BOOSTS = [
 ];
 // Unique monsters (Silkroad-style): roam the map, announced to everyone.
 export const UNIQUES = {
-  vale: [['Skeleton_Warrior', 'Meadow Butcher', 'Çayır Kasabı', 5, '#ff7a3a'], ['Skeleton_Mage', 'Bone Shepherd', 'Kemik Çoban', 9, '#7affc8'], ['Skeleton_Rogue', 'Crimson Claw', 'Kızıl Pençe', 13, '#ff3a5a'], ['Skeleton_Minion', 'Grave Lord Uruk', 'Mezar Lordu Uruk', 17, '#ffd23f']],
-  jade: [['Skeleton_Mage', 'Jade Phantom', 'Yeşim Hayalet', 4, '#3effa0'], ['Skeleton_Rogue', 'Thorn Queen', 'Diken Kraliçe', 8, '#9aff3a'], ['Skeleton_Warrior', 'Forest Devourer', 'Orman Yiyen', 13, '#ffb03a'], ['Skeleton_Minion', 'Old Rootfather', 'Kökçü Baba', 17, '#c8ff6a']],
-  frost: [['Skeleton_Warrior', 'Frost Giant', 'Ayaz Devi', 4, '#9fe3ff'], ['Skeleton_Mage', 'Snow Witch', 'Kar Cadısı', 8, '#e8f6ff'], ['Skeleton_Rogue', 'Wolf Lord', 'Kurt Lordu', 13, '#7fb8ff'], ['Skeleton_Minion', 'Frozen King Yorr', 'Donmuş Kral Yorr', 17, '#5fd0ff']],
-  ember: [['Skeleton_Warrior', 'Lava Titan', 'Lav Titanı', 4, '#ff5a1f'], ['Skeleton_Mage', 'Flame Queen Seyra', 'Alev Kraliçe Seyra', 8, '#ffb03a'], ['Skeleton_Rogue', 'Ash Executioner', 'Kül Cellat', 13, '#ff3a2a'], ['Skeleton_Minion', 'Cinder Drake', 'Kül Ejderi', 17, '#ff7a1a']],
-  sun: [['Skeleton_Warrior', 'Sand Pharaoh', 'Kum Firavunu', 4, '#ffd23f'], ['Skeleton_Rogue', 'Scorpion King', 'Akrep Kral', 8, '#ffae2b'], ['Skeleton_Mage', 'Oracle of the Sun', 'Güneş Kahini', 13, '#fff1a0'], ['Skeleton_Minion', 'Mirage Wraith', 'Serap Hayaleti', 17, '#ffe08a']],
-  shadow: [['Skeleton_Warrior', 'Midnight Lord', 'Gece Yarısı Lordu', 4, '#a86bff'], ['Skeleton_Rogue', 'Soul Reaper', 'Ruh Biçen', 8, '#ff4dd2'], ['Skeleton_Mage', 'Mother of the Void', 'Boşluk Anası', 13, '#c08bff'], ['Skeleton_Minion', 'Eternal Shade', 'Ebedi Gölge', 17, '#7a5aff']],
+  vale: [['Skeleton_Warrior', 'Meadow Butcher', 'Çayır Kasabı', 5, '#ff7a3a'], ['Skeleton_Mage', 'Bone Shepherd', 'Kemik Çoban', 9, '#7affc8'], ['Skeleton_Rogue', 'Crimson Claw', 'Kızıl Pençe', 13, '#ff3a5a'], ['Skeleton_Minion', 'Grave Lord Uruk', 'Mezar Lordu Uruk', 17, '#ffd23f'], ['beast:wolf:grey:7', 'Alpha Wolf Fenris', 'Alfa Kurt Fenris', 11, '#ffcf5a']],
+  jade: [['Skeleton_Mage', 'Jade Phantom', 'Yeşim Hayalet', 4, '#3effa0'], ['Skeleton_Rogue', 'Thorn Queen', 'Diken Kraliçe', 8, '#9aff3a'], ['Skeleton_Warrior', 'Forest Devourer', 'Orman Yiyen', 13, '#ffb03a'], ['Skeleton_Minion', 'Old Rootfather', 'Kökçü Baba', 17, '#c8ff6a'], ['beast:bear:eurasian:5', 'Mossback Ursa', 'Yosunsırt Ursa', 11, '#7dff8a']],
+  frost: [['Skeleton_Warrior', 'Frost Giant', 'Ayaz Devi', 4, '#9fe3ff'], ['Skeleton_Mage', 'Snow Witch', 'Kar Cadısı', 8, '#e8f6ff'], ['Skeleton_Rogue', 'Wolf Lord', 'Kurt Lordu', 13, '#7fb8ff'], ['Skeleton_Minion', 'Frozen King Yorr', 'Donmuş Kral Yorr', 17, '#5fd0ff'], ['beast:wolf:pale:9', 'White Fang', 'Ak Diş', 11, '#bfe8ff']],
+  ember: [['Skeleton_Warrior', 'Lava Titan', 'Lav Titanı', 4, '#ff5a1f'], ['Skeleton_Mage', 'Flame Queen Seyra', 'Alev Kraliçe Seyra', 8, '#ffb03a'], ['Skeleton_Rogue', 'Ash Executioner', 'Kül Cellat', 13, '#ff3a2a'], ['Skeleton_Minion', 'Cinder Drake', 'Kül Ejderi', 17, '#ff7a1a'], ['beast:spider:tarantula:4', 'Magma Broodmother', 'Magma Ana Örümcek', 11, '#ff6a2a']],
+  sun: [['Skeleton_Warrior', 'Sand Pharaoh', 'Kum Firavunu', 4, '#ffd23f'], ['Skeleton_Rogue', 'Scorpion King', 'Akrep Kral', 8, '#ffae2b'], ['Skeleton_Mage', 'Oracle of the Sun', 'Güneş Kahini', 13, '#fff1a0'], ['Skeleton_Minion', 'Mirage Wraith', 'Serap Hayaleti', 17, '#ffe08a'], ['beast:lion:tawny:6', 'Sunmane Khan', 'Güneşyele Han', 11, '#ffd23f']],
+  shadow: [['Skeleton_Warrior', 'Midnight Lord', 'Gece Yarısı Lordu', 4, '#a86bff'], ['Skeleton_Rogue', 'Soul Reaper', 'Ruh Biçen', 8, '#ff4dd2'], ['Skeleton_Mage', 'Mother of the Void', 'Boşluk Anası', 13, '#c08bff'], ['Skeleton_Minion', 'Eternal Shade', 'Ebedi Gölge', 17, '#7a5aff'], ['beast:bear:black:9', 'Nightmaw', 'Gece Pençesi', 11, '#b07bff']],
 };
 // Collector pets: follow you and pick up loot into your bag (Silkroad "grab pet")
 export const GRAB_PETS = [
   { id: 'apprentice', species: 'fox', variant: 'red', seed: 8, en: 'Satchel Fox', tr: 'Heybeli Tilki', tint: '#d9a066', emissive: '#ffb347', radius: 12, speed: 8, gold: 0, cost: 0, scale: 0.55 },
-  { id: 'golden', species: 'dog', variant: 'retriever', seed: 2, en: 'Golden Retriever', tr: 'Altın Köpek', tint: '#ffd86a', emissive: '#ffc23d', radius: 18, speed: 11, gold: 0.1, cost: 800, scale: 0.6 },
+  { id: 'golden', species: 'dog', variant: 'retriever', seed: 4, en: 'Golden Retriever', tr: 'Altın Köpek', tint: '#ffd86a', emissive: '#ffc23d', radius: 18, speed: 11, gold: 0.1, cost: 800, scale: 0.6 },
   { id: 'frost', species: 'fox', variant: 'silver', seed: 5, en: 'Silver Fox', tr: 'Gümüş Tilki', tint: '#bfefff', emissive: '#7fd8ff', radius: 24, speed: 13, gold: 0.15, cost: 1600, scale: 0.6 },
   { id: 'spirit', species: 'cat', variant: 'black', seed: 4, en: 'Spirit Cat', tr: 'Ruh Kedisi', tint: '#c9a6ff', emissive: '#a86bff', radius: 32, speed: 16, gold: 0.25, cost: 3000, scale: 0.62 },
 ];

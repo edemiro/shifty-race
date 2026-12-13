@@ -17,54 +17,100 @@ function mesh(geo, m, pos, rot = [0, 0, 0], scale = 1) {
   return o;
 }
 
-// sparkle in every eye (all heroes) — makes the faces read alive
-function highlights(g, iris) {
-  const geo = new THREE.CircleGeometry(1, 14);
-  for (const s of [-1, 1]) {
-    if (iris) {
-      g.add(mesh(geo, flat(iris), [s * EYE.x, EYE.y - 0.004, EYE.z + 0.007], [0, 0, 0], [0.043, 0.047, 1]));
-      g.add(mesh(geo, flat('#0c0810'), [s * EYE.x, EYE.y - 0.004, EYE.z + 0.009], [0, 0, 0], [0.022, 0.026, 1]));
+// ---------------------------------------------------------------------------------------------
+// Painted anime-style eyes, mouth and blush (canvas decals) — the KayKit black bead eyes are
+// flattened into skin at load time (assets.js), these planes sit on the face surface instead.
+const texCache = new Map();
+const shade = (hex, k) => { const c = new THREE.Color(hex); if (k < 0) c.lerp(new THREE.Color('#000'), -k); else c.lerp(new THREE.Color('#fff'), k); return '#' + c.getHexString(); };
+function canvasTex(key, w, h, draw) {
+  if (texCache.has(key)) return texCache.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  texCache.set(key, t); return t;
+}
+// one eye of the character's LEFT side (outer corner = canvas right); mirrored for the other eye
+function eyeTex(fem, iris, lid) {
+  return canvasTex('eye' + fem + iris + lid, 256, 200, (g) => {
+    const up = fem ? [[40, 122], [62, 52], [150, 30], [222, 92]] : [[40, 118], [70, 66], [160, 50], [224, 98]];
+    const lo = fem ? [[222, 92], [205, 158], [92, 170], [40, 122]] : [[224, 98], [200, 150], [96, 156], [40, 118]];
+    const shape = () => { g.beginPath(); g.moveTo(...up[0]); g.bezierCurveTo(...up[1], ...up[2], ...up[3]); g.bezierCurveTo(...lo[1], ...lo[2], ...lo[3]); g.closePath(); };
+    // sclera with a soft shadow under the upper lid
+    shape(); const sg = g.createLinearGradient(0, 30, 0, 170); sg.addColorStop(0, '#d9cfd6'); sg.addColorStop(0.35, '#fbf8f6'); sg.addColorStop(1, '#f1eaea'); g.fillStyle = sg; g.fill();
+    g.save(); shape(); g.clip();
+    // iris: deep top, glowing bottom, darker rim, fine radial fibres
+    const cx = 128, cy = fem ? 106 : 104, rx = fem ? 50 : 42, ry = fem ? 60 : 48;
+    const ig = g.createLinearGradient(0, cy - ry, 0, cy + ry); ig.addColorStop(0, shade(iris, -0.62)); ig.addColorStop(0.45, shade(iris, -0.1)); ig.addColorStop(0.85, shade(iris, 0.35)); ig.addColorStop(1, shade(iris, 0.5));
+    g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = ig; g.fill();
+    g.strokeStyle = shade(iris, -0.3); g.globalAlpha = 0.35; g.lineWidth = 2;
+    for (let a = 0; a < Math.PI * 2; a += 0.21) { g.beginPath(); g.moveTo(cx + Math.cos(a) * rx * 0.42, cy + Math.sin(a) * ry * 0.42); g.lineTo(cx + Math.cos(a) * rx * 0.92, cy + Math.sin(a) * ry * 0.92); g.stroke(); }
+    g.globalAlpha = 1; g.lineWidth = 5; g.strokeStyle = shade(iris, -0.7); g.beginPath(); g.ellipse(cx, cy, rx - 2, ry - 2, 0, 0, Math.PI * 2); g.stroke();
+    // pupil
+    g.beginPath(); g.ellipse(cx, cy - 2, rx * 0.42, ry * 0.46, 0, 0, Math.PI * 2); g.fillStyle = '#120a12'; g.fill();
+    // lid shadow over the top of the eye
+    const lg = g.createLinearGradient(0, 30, 0, 95); lg.addColorStop(0, 'rgba(40,20,30,0.55)'); lg.addColorStop(1, 'rgba(40,20,30,0)'); g.fillStyle = lg; g.fillRect(0, 0, 256, 100);
+    // highlights
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(cx - rx * 0.38, cy - ry * 0.4, fem ? 15 : 11, fem ? 13 : 9, -0.4, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.85; g.beginPath(); g.ellipse(cx + rx * 0.4, cy + ry * 0.45, fem ? 7 : 5, fem ? 6 : 4, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    g.restore();
+    // upper lid line: bold, thicker toward the outer corner; women get a lash wing
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = lid; g.fillStyle = lid;
+    g.beginPath(); g.moveTo(...up[0]); g.bezierCurveTo(...up[1], ...up[2], ...up[3]); g.lineWidth = fem ? 12 : 11; g.stroke();
+    g.beginPath(); g.moveTo(up[2][0] - 10, up[2][1] + 14); g.bezierCurveTo(up[2][0] + 30, up[2][1] + 8, up[3][0] - 6, up[3][1] - 26, up[3][0] + 4, up[3][1] + 2); g.lineWidth = fem ? 18 : 14; g.stroke();
+    if (fem) {
+      g.beginPath(); g.moveTo(196, 62); g.quadraticCurveTo(230, 58, 248, 44); g.quadraticCurveTo(236, 72, 224, 90); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(204, 74); g.quadraticCurveTo(236, 76, 250, 70); g.quadraticCurveTo(236, 88, 222, 96); g.closePath(); g.fill();
+      g.globalAlpha = 0.3; g.lineWidth = 3; g.beginPath(); g.moveTo(74, 44); g.bezierCurveTo(104, 12, 170, 6, 212, 50); g.stroke(); g.globalAlpha = 1;
     }
-    g.add(mesh(geo, flat('#ffffff'), [s * EYE.x - 0.028, EYE.y + 0.03, EYE.z + 0.012], [0, 0, 0], 0.024));
-    g.add(mesh(geo, flat('#ffffff'), [s * EYE.x + 0.02, EYE.y - 0.022, EYE.z + 0.012], [0, 0, 0], 0.011));
+    // lower lid hint (outer half)
+    g.globalAlpha = fem ? 0.55 : 0.4; g.lineWidth = 3; g.beginPath(); g.moveTo(...lo[0]); g.bezierCurveTo(...lo[1], lo[2][0] + 40, lo[2][1] - 4, lo[2][0] + 10, lo[2][1] - 2); g.stroke(); g.globalAlpha = 1;
+  });
+}
+function mouthTex(fem, color) {
+  return canvasTex('mouth' + fem + color, 128, 64, (g) => {
+    g.lineCap = 'round';
+    if (fem) {
+      // soft closed smile: a little lower-lip tint under a fine line
+      const lg = g.createRadialGradient(64, 36, 2, 64, 36, 26); lg.addColorStop(0, color); lg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.45; g.fillStyle = lg; g.beginPath(); g.ellipse(64, 37, 22, 9, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = shade(color, -0.55); g.lineWidth = 4; g.beginPath(); g.moveTo(40, 26); g.quadraticCurveTo(64, 40, 88, 26); g.stroke();
+    } else {
+      g.strokeStyle = '#7a4434'; g.lineWidth = 5; g.beginPath(); g.moveTo(42, 30); g.quadraticCurveTo(64, 38, 86, 28); g.stroke();
+    }
+  });
+}
+const blushTex = () => canvasTex('blush', 64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(255,120,140,0.9)'); r.addColorStop(1, 'rgba(255,120,140,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+const decalMat = (key, map, opacity = 1) => mat('d' + key + opacity, () => new THREE.MeshStandardMaterial({ map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.12, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+
+const IRIS = { rowan: '#4f7fb8', kael: '#5f8a3a', garrick: '#8a5a2e', aldric: '#6c8fb4' };
+export const EYE_Z = (x) => 0.4624 - 1.3 * x * x; // front of the face across the eye band (head-bone space)
+function eyeGeo(w, h, cx, cy, side) {
+  const geo = new THREE.PlaneGeometry(w, h, 10, 6), p = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = side * (cx + p.getX(i)), y = cy + p.getY(i);
+    p.setXYZ(i, x, y, EYE_Z(x) + 0.009);
+    if (side < 0) uv.setX(i, 1 - uv.getX(i));
   }
+  geo.computeVertexNormals();
+  return geo;
 }
-
-// winged upper lash line + three lashes flicking outwards
-function lashes(g) {
-  const shape = new THREE.Shape();
-  // upper lid arc from inner corner to a flick past the outer corner (drawn for the character's left eye; x+ = outward)
-  const a0 = Math.PI * 0.92, a1 = Math.PI * 0.05;
-  const rx = 0.074, ry = 0.074;
-  shape.moveTo(Math.cos(a0) * rx, Math.sin(a0) * ry);
-  for (let i = 1; i <= 10; i++) { const a = a0 + (a1 - a0) * (i / 10); shape.lineTo(Math.cos(a) * rx, Math.sin(a) * ry); }
-  shape.lineTo(0.112, 0.05); // the wing
-  for (let i = 10; i >= 0; i--) { const a = a0 + (a1 - a0) * (i / 10); shape.lineTo(Math.cos(a) * (rx - 0.017), Math.sin(a) * (ry - 0.02) + 0.004); }
-  const lid = new THREE.ShapeGeometry(shape);
-  const lash = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.008, 0), new THREE.Vector2(0.008, 0), new THREE.Vector2(0.003, 0.05)]));
-  const black = flat('#1a1016');
-  for (const s of [-1, 1]) {
-    const grp = new THREE.Group(); grp.position.set(s * EYE.x, EYE.y + 0.004, EYE.z + 0.016); grp.scale.x = s; // mirror for the right eye
-    grp.add(new THREE.Mesh(lid, black));
-    [[0.04, 0.06, -0.5], [0.064, 0.045, -0.85], [0.082, 0.024, -1.15]].forEach(([x, y, r]) => grp.add(mesh(lash, black, [x, y, 0], [0, 0, r])));
-    g.add(grp);
-  }
+function eyes(g, d) {
+  const fem = d.gender === 'f', iris = (d.face && d.face.iris) || IRIS[d.id] || '#6a4a2a';
+  const lid = fem ? '#2a141c' : '#2a1c18';
+  const m = decalMat('eye' + fem + iris, eyeTex(fem, iris, lid));
+  const w = fem ? 0.235 : 0.215, h = w * 200 / 256;
+  for (const s of [-1, 1]) { const o = new THREE.Mesh(eyeGeo(w, h, 0.208, fem ? 0.362 : 0.358, s), m); o.renderOrder = 2; g.add(o); }
 }
-
-function lips(g, color) {
-  const m = solid(color, { roughness: 0.35 });
-  const geo = new THREE.SphereGeometry(1, 10, 6);
-  g.add(mesh(geo, m, [-0.03, 0.165, 0.452], [0, 0, 0.25], [0.04, 0.019, 0.012]));
-  g.add(mesh(geo, m, [0.03, 0.165, 0.452], [0, 0, -0.25], [0.04, 0.019, 0.012]));
-  g.add(mesh(geo, m, [0, 0.146, 0.45], [0, 0, 0], [0.048, 0.02, 0.012]));
+function mouth(g, d) {
+  const fem = d.gender === 'f';
+  const bearded = (d.parts || []).some((p) => p.mesh === 'Barbarian_Head') || (d.model === 'Barbarian' && !(d.parts || []).length);
+  if (bearded) return;
+  const o = mesh(new THREE.PlaneGeometry(0.11, 0.055), decalMat('mouth' + fem, mouthTex(fem, (d.face && d.face.lips) || '#e0607a')), [0, 0.163, 0.434], [-0.52, 0, 0]);
+  o.renderOrder = 2; g.add(o);
 }
-
 function blush(g) {
-  const geo = new THREE.CircleGeometry(1, 16);
-  for (const s of [-1, 1]) {
-    const x = s * 0.3, y = 0.235;
-    g.add(mesh(geo, flat('#ff6f8e', 0.38), [x, y, FACE_Z(x, y) - 0.035], [0, s * 0.55, 0], [0.075, 0.045, 1]));
-  }
+  const geo = new THREE.PlaneGeometry(0.15, 0.08), m = decalMat('blush', blushTex(), 0.32);
+  for (const s of [-1, 1]) { const x = s * 0.3, y = 0.25; const o = mesh(geo, m, [x, y, EYE_Z(x) - 0.012], [0, s * 0.62, 0]); o.renderOrder = 2; g.add(o); }
 }
 
 // long hair falling down the back (open shell behind the head, jagged tips)
@@ -125,10 +171,9 @@ function circlet(g) {
 export function faceDetails(d) {
   const g = new THREE.Group();
   const f = d.face || {};
-  highlights(g, d.gender === 'f' ? f.iris || '#6a4a2a' : null);
+  eyes(g, d);
+  mouth(g, d);
   if (d.gender === 'f') {
-    lashes(g);
-    lips(g, f.lips || '#d9506e');
     blush(g);
     if (f.hair === 'long') longHair(g, d.hair || '#9b5a43', f.len || 1.25);
     if (f.hair === 'ponytail') ponytail(g, d.hair || '#9b5a43');

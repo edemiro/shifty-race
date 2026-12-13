@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildCharacter, CLIPS, addRim } from './assets.js';
 import { HEROES, SKINS, WINGS, SPECIALS, heroLook } from './data.js';
-import { TEX } from './vfx.js';
+import { TEX, initTex } from './vfx.js';
 import { wingTexture } from './world.js';
 
 export const PAT_TIME = { value: 0 };
@@ -54,21 +54,33 @@ export function dressCharacter(obj, skin) {
     mat.needsUpdate = true;
   }
 }
-export function wingMeshes(chest, wingDef, list = []) {
-  const tex = wingTexture(wingDef);
+// Wings sit low on the upper back and sweep backwards, so they never cut through hats or hoods.
+// `hat` (Mage kit) pushes them further back and lower: the brim of the wizard hat is wide.
+export const WING_POSE = { y: 0.02, z: -0.5, tilt: -0.62, yaw: 0.92, roll: -0.08, s: 0.78, hatY: -0.12, hatZ: -0.62, hatS: 0.7 };
+export function wingMeshes(chest, wingDef, list = [], hat = false) {
+  const tex = wingTexture(wingDef), P = WING_POSE;
   for (const sx of [-1, 1]) {
     const big = wingDef.style === 'fairy' ? [1.6, 2.3] : [1.9, 3.1];
-    const geo = new THREE.PlaneGeometry(big[0], big[1]); geo.translate(big[0] / 2, big[1] * 0.45, 0);
+    const geo = new THREE.PlaneGeometry(big[0], big[1]); geo.translate(big[0] / 2, big[1] * 0.4, 0);
     const wing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: wingDef.style === 'shard' || wingDef.id === 'phoenix' ? THREE.AdditiveBlending : THREE.NormalBlending }));
-    wing.position.set(sx * 0.12, 0.35, -0.38); wing.rotation.set(0, sx * 0.55, sx * -0.12); wing.scale.x = sx;
+    placeWing(wing, sx, hat);
     chest.add(wing); list.push(wing);
   }
   return list;
 }
+export function placeWing(wing, sx, hat) {
+  const P = WING_POSE, k = hat ? P.hatS : P.s;
+  wing.position.set(sx * 0.1, hat ? P.hatY : P.y, hat ? P.hatZ : P.z);
+  wing.rotation.set(P.tilt, sx * P.yaw, sx * P.roll, 'YXZ');
+  wing.scale.set(sx * k, k, k);
+  wing.userData.yaw = P.yaw;
+}
+export const flapWings = (wings, t) => { for (const w of wings) w.rotation.y = Math.sign(w.scale.x) * ((w.userData.yaw ?? 0.62) + Math.sin(t * 3) * 0.12); };
 
 // ------------------------------------------------------------------ 3D showcase for the shop
 export class Showcase {
   constructor() {
+    initTex();
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'stage';
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -98,7 +110,7 @@ export class Showcase {
     dressCharacter(obj, skin && skin.id !== 'default' ? skin : null);
     const chest = obj.getObjectByName('chest'), hand = obj.getObjectByName('handslotr') || obj.getObjectByName('handr');
     this.motes = [];
-    if (wing && wing.id !== 'none' && chest) this.wings = wingMeshes(chest, wing, []); else this.wings = [];
+    if (wing && wing.id !== 'none' && chest) this.wings = wingMeshes(chest, wing, [], d.kit === 'mage'); else this.wings = [];
     if (special && hand) { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: special.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(1.6); gl.position.set(0, 0.55, 0); hand.add(gl); }
     if (skin && skin.aura) for (let i = 0; i < 16; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: skin.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.userData.ph = i * 0.39; sp.userData.r = 0.6 + (i % 3) * 0.2; obj.add(sp); this.motes.push(sp); }
     this.floor.material.color.set(skin && skin.glow ? skin.glow : special ? special.color : '#ffcf5a');
@@ -123,9 +135,9 @@ export class Showcase {
       const t = (PAT_TIME.value = performance.now() / 1000);
       this.resize();
       if (this.obj) {
-        this.obj.rotation.y += dt * this.spin;
+        if (this.sway) { this.swayT = (this.swayT || 0) + dt; this.obj.rotation.y = 0.3 + Math.sin(this.swayT * 0.55) * 0.75; } else this.obj.rotation.y += dt * this.spin;
         this.mixer.update(dt);
-        for (const w of this.wings) w.rotation.y = Math.sign(w.scale.x) * (0.5 + Math.sin(t * 3) * 0.15);
+        flapWings(this.wings, t);
         this.motes.forEach((sp) => { const a = t * 1.4 + sp.userData.ph; const y = (t * 0.5 + sp.userData.ph) % 2.4; sp.position.set(Math.cos(a) * sp.userData.r, y, Math.sin(a) * sp.userData.r); sp.material.opacity = Math.sin((y / 2.4) * Math.PI); sp.scale.setScalar(0.18); if (this.skin && this.skin.rainbow) sp.material.color.setHSL((t * 0.2 + sp.userData.ph) % 1, 0.9, 0.65); });
         if (this.skin && this.skin.rainbow) for (const m of this.obj.userData.meshes) if (m.material.emissive && !m.material.userData.face) { m.material.emissive.setHSL((t * 0.12) % 1, 0.9, 0.5); m.material.emissiveIntensity = 0.22; }
       }

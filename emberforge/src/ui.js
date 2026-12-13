@@ -418,7 +418,7 @@ export class UI {
     const tr = G.st().lang === 'tr';
     const roll = Math.random();
     if (roll < 0.65) {
-      const u = UNIQUES[r.id][Math.floor(Math.random() * 4)];
+      const u = UNIQUES[r.id][Math.floor(Math.random() * UNIQUES[r.id].length)];
       if (this.world.region && r.id === this.world.region.id) return; // never "steal" a monster that is in your own region
       this.notice({ kind: 'kill', player: who, name: { en: u[1], tr: u[2] }, color: u[4] });
     } else if (roll < 0.85) {
@@ -737,20 +737,47 @@ export class UI {
 }
 
 // ------------------------------------------------------------------ hero select (first launch)
+let showcase0 = null;
+const stageShow = (el, heroId, opts) => { showcase0 ||= new Showcase(); el.appendChild(showcase0.canvas); showcase0.sway = true; showcase0.swayT = 0; showcase0.show(heroId, opts); };
+const embers = () => `<div class="embers">${Array.from({ length: 18 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--d:${4 + (i % 5)}s;--l:${(i * 0.7) % 5}s;--s:${2 + (i % 3)}px"></i>`).join('')}</div>`;
+// ------------------------------------------------------------------ title screen (returning players)
+export function titleScreen(onStart, onHero) {
+  const root = $('#ui'), S = G.st();
+  const render = () => {
+    const tr = S.lang === 'tr', d = HEROES[S.hero], h = S.heroes[S.hero];
+    root.innerHTML = `<div class="title-scr">${embers()}<div class="ts-inner">
+      <div class="logo"><h1>EJDER YOLU</h1><p>${tr ? 'Altı diyarın efsanesi' : 'Dragon Road · Legend of six realms'}</p></div>
+      <div class="ts-stage"><div class="ts-slot"></div><div class="ts-name"><small style="color:${d.color}">${esc(L(d.cls))}</small><b>${esc(G.playerName())}</b><span>${t('level')} ${S.level}</span></div></div>
+      <button class="btn gold big ts-go" data-go>${tr ? 'OYUNA BAŞLA' : 'ENTER THE REALM'} ▶</button>
+      <div class="ts-row"><button class="btn ghost sm" data-hero>${tr ? 'Kahraman değiştir' : 'Change hero'}</button>
+        <div class="seg">${[['en', 'EN'], ['tr', 'TR']].map(([v, l]) => `<button class="${S.lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div></div>
+      <p class="ts-foot">v12 · Ejder Yolu</p></div></div>`;
+    stageShow(root.querySelector('.ts-slot'), S.hero, { skin: SKINS.find((x) => x.id === h.skin), wing: WINGS.find((x) => x.id === h.wing), special: G.specialDef(h.equip.weapon) });
+  };
+  render();
+  root.onclick = (e) => {
+    const l = e.target.closest('[data-l]'); if (l) { S.lang = l.dataset.l; G.save(true); render(); return; }
+    if (e.target.closest('[data-hero]')) { root.onclick = null; onHero(); return; }
+    if (e.target.closest('[data-go]')) { root.onclick = null; sfx('evolve'); onStart(); }
+  };
+}
+// ------------------------------------------------------------------ hero select (first launch / change hero)
 export function heroSelect(onPick, current = null) {
   const root = $('#ui');
   let pick = current || 'rowan';
   let gender = HEROES[pick].gender;
   const render = () => {
     const list = HERO_IDS.filter((id) => HEROES[id].gender === gender);
-    root.innerHTML = `<div class="select">
-      <div class="sel-title"><h1>EMBERFORGE</h1><p>${current ? t('newHeroes') : t('chooseHero')}</p></div>
+    const d = HEROES[pick];
+    root.innerHTML = `<div class="select title-scr">${embers()}<div class="ts-inner">
+      <div class="logo small"><h1>EJDER YOLU</h1><p>${current ? t('newHeroes') : t('chooseHero')}</p></div>
       <div class="gender seg">${[['m', '♂ ' + t('male')], ['f', '♀ ' + t('female')]].map(([g, l]) => `<button class="${g === gender ? 'on' : ''}" data-g="${g}">${l}</button>`).join('')}</div>
-      <div class="sel-hero"><img src="${ICON.heroFull[pick]}" alt=""><div class="sel-info"><div class="h-cls" style="color:${HEROES[pick].color}">${L(HEROES[pick].cls)}</div><div class="h-name">${HEROES[pick].name}</div><p>${L(HEROES[pick].desc)}</p>
-        <div class="sel-skills">${SKILLS[pick].slice(0, 5).map((s) => `<img src="${skillIcon(pick, s)}" alt="" title="${esc(L(s.name))}">`).join('')}</div></div></div>
+      <div class="ts-stage"><div class="ts-slot"></div><div class="ts-name"><small style="color:${d.color}">${esc(L(d.cls))}</small><b>${d.name}</b><span>${esc(L(d.desc))}</span></div></div>
+      <div class="sel-skills">${SKILLS[pick].slice(0, 5).map((s) => `<img src="${skillIconRound(pick, s)}" alt="" title="${esc(L(s.name))}">`).join('')}</div>
       <div class="heroes">${list.map((id) => `<button class="hpick ${id === pick ? 'on' : ''}" data-h="${id}"><img src="${ICON.hero[id]}" alt=""><b>${HEROES[id].name}</b><small>${L(HEROES[id].cls)}</small></button>`).join('')}</div>
-      <div class="sel-bottom"><div class="seg">${[['en', 'English'], ['tr', 'Türkçe']].map(([v, l]) => `<button class="${G.st().lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div>
-      <button class="btn primary big" data-go>${current && pick === current ? t('keep') : t('start')} ▶</button></div></div>`;
+      <div class="ts-row"><div class="seg">${[['en', 'EN'], ['tr', 'TR']].map(([v, l]) => `<button class="${G.st().lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div>
+      <button class="btn gold big ts-go" data-go>${current && pick === current ? t('keep') : t('start')} ▶</button></div></div></div>`;
+    stageShow(root.querySelector('.ts-slot'), pick, {});
   };
   render();
   root.onclick = (e) => {

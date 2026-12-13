@@ -29,6 +29,8 @@ export async function loadAll(onProgress = () => {}) {
     done++; onProgress(done / jobs.length);
   }));
   for (const c of cache.anims.animations) CLIPS[c.name] = c;
+  // repaint faces: the bead eyes become flat skin (painted eyes go on top), noses get a bit smaller
+  for (const n of CHAR_FILES) if (!n.startsWith('Skeleton')) cache['char:' + n].scene.traverse((o) => { if (o.isSkinnedMesh && /_Head$/.test(o.name)) reshapeHead(o); });
   // tidy materials: crisp low-poly look
   for (const key of Object.keys(cache)) {
     cache[key].scene.traverse((o) => {
@@ -142,6 +144,33 @@ function feminize(v, u, w) {
   } else if (!hair && ax < 0.1 && v.y > 0.19 && v.y < 0.31 && v.z > 0.445) {
     v.z = 0.442 + (v.z - 0.442) * 0.3; v.x *= 0.6; v.y = 0.27 + (v.y - 0.27) * 0.68;
   }
+}
+function reshapeHead(m) {
+  const geo = m.geometry; if (geo.userData.reshaped) return; geo.userData.reshaped = true;
+  const hi = m.skeleton.bones.findIndex((b) => b.name === 'head'); if (hi < 0) return;
+  const toLocal = new THREE.Matrix4().copy(m.skeleton.boneInverses[hi]).multiply(m.bindMatrix), back = toLocal.clone().invert();
+  const pos = geo.attributes.position, uv = geo.attributes.uv, v = new THREE.Vector3();
+  // a skin texel: the face vertex nearest the inner eye corner
+  let best = 1e9, su = 0, sv = 0;
+  for (let i = 0; i < pos.count; i++) { const u = uv.getX(i), w = uv.getY(i); if (u > 0.28 && u < 0.33) continue; v.fromBufferAttribute(pos, i).applyMatrix4(toLocal); const d = (Math.abs(v.x) - 0.12) ** 2 + (v.y - 0.38) ** 2 + (v.z - 0.44) ** 2; if (d < best) { best = d; su = u; sv = w; } }
+  const zFace = (ax) => 0.4624 - 1.3 * ax * ax;
+  const flat = [];
+  for (let i = 0; i < pos.count; i++) {
+    const u = uv.getX(i), w = uv.getY(i);
+    v.fromBufferAttribute(pos, i).applyMatrix4(toLocal);
+    const ax = Math.abs(v.x);
+    if (u > 0.28 && u < 0.33 && w < 0.2 && ax > 0.12 && ax < 0.29 && v.y > 0.29 && v.y < 0.44) {
+      if (v.z > zFace(ax) - 0.03) { v.z = zFace(ax) - 0.012; flat.push([i, Math.sign(v.x) * 2.6 * ax]); }
+      uv.setXY(i, su, sv);
+    } else if (!(u > 0.13 && u < 0.25 && w < 0.27) && ax < 0.1 && v.y > 0.19 && v.y < 0.31 && v.z > 0.445) {
+      v.z = 0.445 + (v.z - 0.445) * 0.62; v.x *= 0.85;
+    } else continue;
+    v.applyMatrix4(back); pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  pos.needsUpdate = true; uv.needsUpdate = true; geo.computeVertexNormals();
+  // flattened eye patches take the face's own normal so no outline of the old bead shows
+  const nm = new THREE.Matrix3().getNormalMatrix(back), nor = geo.attributes.normal;
+  for (const [i, slope] of flat) { v.set(slope, 0, 1).normalize().applyMatrix3(nm).normalize(); nor.setXYZ(i, v.x, v.y, v.z); }
 }
 // A skinned part taken from another adventurer (same rig): re-expressed in this skeleton's bind space.
 function foreignPart(skeleton, refBindInv, from, meshName, fem = false) {

@@ -8,7 +8,7 @@ function canvasTex(size, draw) {
   return t;
 }
 export const TEX = {};
-function initTex() {
+export function initTex() {
   if (TEX.glow) return;
   TEX.glow = canvasTex(64, (g, s) => {
     const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);

@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
 import { createAnimal } from 'procedural-animals';
-import { dressCharacter, PAT_TIME } from './cosmetics.js';
+import { dressCharacter, PAT_TIME, wingMeshes, placeWing, flapWings } from './cosmetics.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
 import * as G from './state.js';
@@ -47,10 +47,29 @@ class Actor {
   update(dt) { this.mixer.update(dt); }
 }
 
+// Animal monsters (procedural-animals) behind the same interface the monster AI uses for skeletons
+class BeastActor {
+  constructor(world, mob) { this.world = world; this.mob = mob; this.cur = null; this.curName = ''; this.busyT = 0; this.mixer = { update() {} }; }
+  play(name, { once = false } = {}) {
+    this.curName = name;
+    if (!once) return 0;
+    const m = this.mob, a = m.beast && m.beast.a;
+    this.busyT = name.startsWith('Death') ? 99 : name.startsWith('Hit') ? 0.35 : name === 'Spawn_Ground' ? 0 : 0.75;
+    this.cur = { loop: THREE.LoopOnce, isRunning: () => this.busyT > 0 };
+    if (a) {
+      if (name.startsWith('Death')) a.play('death').catch(() => {});
+      else if (name.startsWith('Hit')) a.play('hit').catch(() => {});
+      else if (name !== 'Spawn_Ground' && this.world.hero) a.play('attack', { target: this.world.hero.pos.clone().divideScalar(m.beast.scale).setY(0.4) }).catch(() => {});
+    }
+    return this.busyT;
+  }
+  update(dt) { this.busyT = Math.max(0, this.busyT - dt); }
+}
+
 // ------------------------------------------------------------------ static prop merging
 const WIND = { time: null };
 // standing height (m) of each species' adult, used to size pets against the chibi heroes
-const SPECIES_H = { bear: 1.2, blackbear: 1.0, lion: 1.15, wolf: 0.85, cheetah: 0.9, boar: 0.85, fox: 0.5, dog: 0.7, cat: 0.33 };
+const SPECIES_H = { spider: 0.3, bear: 1.2, blackbear: 1.0, lion: 1.15, wolf: 0.85, cheetah: 0.9, boar: 0.85, fox: 0.5, dog: 0.7, cat: 0.33 };
 // colour grade in linear HDR, before tone mapping: saturation, contrast, warm tint, soft vignette
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, sat: { value: 1.14 }, con: { value: 1.07 }, tint: { value: new THREE.Color(1.02, 1.0, 0.97) }, vig: { value: 0.28 } },
@@ -295,7 +314,7 @@ export class World {
     this.region = region;
     G.st().region = region.id;
     if (this.regionGroup) { this.scene.remove(this.regionGroup); this.regionGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-    for (const m of this.mobs) this.scene.remove(m.obj);
+    for (const m of this.mobs) { this.scene.remove(m.obj); m.removed = true; if (m.beast) m.beast.a.dispose(); if (m.fx) this.scene.remove(m.fx); }
     this.vfx.clear();
     this.queue = [];
     for (const d of this.drops || []) this.scene.remove(d.obj);
@@ -508,9 +527,10 @@ export class World {
     // monsters
     camps.forEach((cp, ci) => {
       const lvl0 = region.min + ((cp.t - 0.1) / 0.78) * (region.max - region.min - 1);
-      const count = 4;
+      const beastCamp = region.beasts && ci % 2 === 1;
+      const count = beastCamp ? 3 : 4;
       for (let k = 0; k < count; k++) {
-        const variant = region.mobs[(ci + k) % region.mobs.length];
+        const variant = beastCamp ? region.beasts[(ci + (k === 0 ? 0 : 1)) % region.beasts.length] : region.mobs[(ci + k) % region.mobs.length];
         const kind = k === 0 && ci % 2 === 1 ? 'elite' : 'normal';
         const a = (k / count) * Math.PI * 2 + R();
         const home = new THREE.Vector3(cp.x + Math.cos(a) * 3.5, 0, cp.z + Math.sin(a) * 3.5);
@@ -519,7 +539,7 @@ export class World {
     });
     this.spawnMob(region.boss, region.max, 'boss', this.arena.clone());
     // unique monsters: two are out at once, the rest show up over time
-    this.uniques = (UNIQUES[region.id] || []).map((u, i) => ({ def: u, mob: null, at: this.t + (i < 2 ? 1 + i * 4 : 50 + i * 45 + Math.random() * 60) }));
+    this.uniques = (UNIQUES[region.id] || []).map((u, i) => ({ def: u, mob: null, at: this.t + (i < 2 || u[0].startsWith('beast:') ? 1 + i * 4 : 50 + i * 45 + Math.random() * 60) }));
     // place hero
     this.respawnHero(true);
     this.emit('region', region);
@@ -541,7 +561,38 @@ export class World {
     this.vfx.pillar(home, color, 14, 1.4, 1.6);
     this.emit('notice', { kind: 'spawn', name: m.name, region: this.region, color });
   }
+  spawnBeastMob(variant, lvl, kind, home, uColor = null) {
+    const [model, en, tr] = variant;
+    const [, species, vr, seed] = model.split(':');
+    const spec = { species, variant: vr || undefined, seed: +seed || 1 };
+    const base = { bear: 1.75, lion: 1.6, cheetah: 1.4, wolf: 1.3, boar: 1.2, spider: 0.95 }[species] || 1.2;
+    const target = base * (kind === 'unique' ? 2.1 : kind === 'elite' ? 1.25 : 1);
+    const sc = this.beastScale(spec, target);
+    const obj = new THREE.Group(); obj.userData.meshes = [];
+    const st = G.monsterStats(lvl, kind);
+    const glow = new THREE.Color(uColor || this.region.glow);
+    const mob = {
+      name: { en, tr }, model, kind, lvl, obj, pos: home.clone(), home: home.clone(), prev: home.clone(), yaw: Math.random() * 6,
+      hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, state: 'idle', aggro: false, atkT: 1 + Math.random(), deadT: 0, respawnT: 0,
+      ranged: 0, magic: false, wanderT: Math.random() * 4, wanderTo: null, height: target + 0.3, radius: 0.5 + target * 0.25, flash: 0, scale: 1, glow, isBeast: true,
+    };
+    mob.actor = new BeastActor(this, mob);
+    if (kind === 'elite' || kind === 'unique') {
+      const fx = new THREE.Group(), big = kind === 'unique';
+      if (big) { const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: glow, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); aura.scale.set(5, 3.4, 1); aura.position.y = 1.2; fx.add(aura); mob.aura = aura; }
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(big ? 5 : 3, big ? 5 : 3), new THREE.MeshBasicMaterial({ map: TEX.rune, color: glow, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; fx.add(ring); mob.ring = ring; mob.fx = fx; this.scene.add(fx);
+    }
+    this.scene.add(obj);
+    this.mobs.push(mob);
+    this.spawnBeast(spec, sc, home, kind === 'unique' ? 'medium' : kind === 'elite' ? 'low' : 'crowd').then((b) => {
+      if (mob.removed || !this.mobs.includes(mob)) { b.a.dispose(); return; }
+      mob.beast = b; obj.add(b.group);
+    }).catch((e) => console.warn('beast', e));
+    return mob;
+  }
   spawnMob(variant, lvl, kind, home, uColor = null) {
+    if (variant[0].startsWith('beast:')) return this.spawnBeastMob(variant, lvl, kind, home, uColor);
     const [model, en, tr] = variant;
     const gear = MOB_GEAR[model];
     const attach = [];
@@ -617,7 +668,7 @@ export class World {
       const wingTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 128, 256); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(10, 240); g.bezierCurveTo(0, 120, 40, 20, 125, 5); g.bezierCurveTo(90, 80, 110, 160, 10, 240); g.fill(); for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.moveTo(14, 236); g.quadraticCurveTo(40 + i * 12, 120, 110 - i * 12, 20 + i * 30); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       for (const sx of [-1, 1]) {
         const wing = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.5), new THREE.MeshBasicMaterial({ map: wingTex, color: col.clone().lerp(new THREE.Color('#ffffff'), 0.35), transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }));
-        wing.position.set(sx * 0.7, 0.45, -0.4); wing.rotation.set(0, sx * 0.5, sx * -0.35); wing.scale.x = sx;
+        placeWing(wing, sx, HEROES[G.st().hero]?.kit === 'mage'); wing.geometry.translate(0.7, 1.0, 0);
         chest.add(wing); (adorn.userData.wings ||= []).push(wing);
       }
     }
@@ -629,16 +680,7 @@ export class World {
       crown.rotation.x = Math.PI / 2; crown.position.set(0, 1.05, 0); crown.rotation.set(0, 0, 0); crown.position.set(0, 0.95, 0);
       head.add(crown);
     }
-    if (wingDef && chest) {
-      const tex = wingTexture(wingDef);
-      for (const sx of [-1, 1]) {
-        const big = wingDef.style === 'fairy' ? [1.6, 2.3] : [1.9, 3.1];
-        const geo = new THREE.PlaneGeometry(big[0], big[1]); geo.translate(big[0] / 2, big[1] * 0.45, 0);
-        const wing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: wingDef.style === 'shard' || wingDef.id === 'phoenix' ? THREE.AdditiveBlending : THREE.NormalBlending }));
-        wing.position.set(sx * 0.12, 0.35, -0.38); wing.rotation.set(0, sx * 0.55, sx * -0.12); wing.scale.x = sx;
-        chest.add(wing); (adorn.userData.wings ||= []).push(wing);
-      }
-    }
+    if (wingDef && chest) wingMeshes(chest, wingDef, (adorn.userData.wings ||= []), HEROES[G.st().hero]?.kit === 'mage');
     // skin aura: a few glowing motes around the hero
     if (skin && skin.aura) {
       const motes = [];
@@ -791,7 +833,7 @@ export class World {
     const h = this.hero;
     const pos = this.grab ? this.grab.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(-1.5, 0, 1.2));
     let b;
-    try { b = await this.spawnBeast(def, this.beastScale(def, 0.72), pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
+    try { b = await this.spawnBeast(def, this.beastScale(def, 1.05), pos, 'low'); } catch (e) { console.warn('grab pet', e); return; }
     if (token !== this.grabToken) { b.a.dispose(); return; }
     this.removeGrab();
     this.scene.add(b.group);
@@ -822,7 +864,7 @@ export class World {
     if (!ap) { this.removePet(); return; }
     const h = this.hero;
     const stage = G.petStage(ap.data.lvl);
-    const scale = this.beastScale(ap.def, 1.2 * stage.scale);
+    const scale = this.beastScale(ap.def, 1.75 * stage.scale);
     const pos = this.pet ? this.pet.pos.clone() : (h ? h.pos.clone() : new THREE.Vector3()).add(new THREE.Vector3(1.5, 0, 1.5));
     let b;
     try { b = await this.spawnBeast(ap.def, scale, pos, 'medium'); } catch (e) { console.warn('pet', e); return; }
@@ -1334,7 +1376,7 @@ export class World {
     h.obj.rotation.y += angDiff(h.obj.rotation.y, h.yaw) * Math.min(1, dt * 14);
     h.actor.update(dt);
     if (h.adorn.userData.aura) h.adorn.userData.aura.rotation.z += dt * 0.8;
-    if (h.adorn.userData.wings) for (const w of h.adorn.userData.wings) w.rotation.y = Math.sign(w.scale.x) * (0.5 + Math.sin(this.t * 3) * 0.15);
+    if (h.adorn.userData.wings) flapWings(h.adorn.userData.wings, this.t);
     const ud = h.adorn.userData;
     if (ud.motes) {
       const k = ud.auraKind;
@@ -1372,21 +1414,21 @@ export class World {
       const dHero = h ? Math.hypot(m.pos.x - h.pos.x, m.pos.z - h.pos.z) : 999;
       const near = dHero < 48;
       m.obj.visible = near || m.kind === 'boss';
-      if (m.kind === 'unique' && m.state === 'dead' && m.deadT > 6) { this.scene.remove(m.obj); m.removed = true; continue; }
+      if (m.kind === 'unique' && m.state === 'dead' && m.deadT > 6) { this.scene.remove(m.obj); if (m.fx) this.scene.remove(m.fx); if (m.beast) { m.beast.a.dispose(); m.beast = null; } m.removed = true; continue; }
       if (m.kind === 'unique' && m.state !== 'dead' && !m.aggro) {
         // uniques wander the whole region
         if (!m.wanderTo || m.pos.distanceTo(m.wanderTo) < 1) { const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 30; m.wanderTo = new THREE.Vector3(THREE.MathUtils.clamp(m.pos.x + Math.cos(a) * r, -HALF + 12, HALF - 12), 0, THREE.MathUtils.clamp(m.pos.z + Math.sin(a) * r, -HALF + 12, HALF - 12)); }
-        if (!near) { const a = Math.atan2(m.wanderTo.x - m.pos.x, m.wanderTo.z - m.pos.z); m.pos.x += Math.sin(a) * 2 * dt; m.pos.z += Math.cos(a) * 2 * dt; m.home.copy(m.pos); m.obj.position.set(m.pos.x, 0, m.pos.z); continue; }
+        if (!near) { const a = Math.atan2(m.wanderTo.x - m.pos.x, m.wanderTo.z - m.pos.z); m.pos.x += Math.sin(a) * 2 * dt; m.pos.z += Math.cos(a) * 2 * dt; m.home.copy(m.pos); if (m.isBeast) { m.prev.copy(m.pos); if (m.fx) m.fx.position.set(m.pos.x, 0, m.pos.z); } else m.obj.position.set(m.pos.x, 0, m.pos.z); continue; }
       }
       if (m.state === 'dead') {
         m.deadT += dt;
         if (m.deadT > 2.2) { m.obj.position.y = -(m.deadT - 2.2) * 0.8; }
         if (m.deadT > m.respawnT) {
-          m.state = 'idle'; m.hp = m.maxHp; m.pos.copy(m.home); m.obj.position.copy(m.pos); m.aggro = false;
+          m.state = 'idle'; m.hp = m.maxHp; m.pos.copy(m.home); if (m.isBeast) { m.obj.position.set(0, 0, 0); m.prev.copy(m.pos); } else m.obj.position.copy(m.pos); m.aggro = false;
           m.actor.play('Spawn_Ground', { once: true, fade: 0 }); m.obj.visible = near;
           this.vfx.ring(m.pos, this.region.glow, 2, 0.6);
         }
-        if (near) m.actor.update(dt);
+        if (near) { m.actor.update(dt); if (m.beast) m.beast.a.update(dt); }
         continue;
       }
       if (!near && !m.aggro) continue;
@@ -1439,8 +1481,15 @@ export class World {
       }
       this.collide(m.pos, m.radius * 0.8);
       if (!busy) m.actor.play(moving === 'walk' ? 'Walking_A' : moving ? 'Running_A' : m.aggro ? (m.model === 'Skeleton_Mage' || m.model === 'Skeleton_Rogue' ? 'Idle' : 'Idle_Combat') : 'Idle', { speed: moving === true ? spd / 2.3 : moving === 'walk' ? (m.kind === 'unique' ? 1.9 : 1.35) : 1 });
-      m.obj.position.x = m.pos.x; m.obj.position.z = m.pos.z; m.obj.position.y = 0;
-      m.obj.rotation.y += angDiff(m.obj.rotation.y, m.yaw) * Math.min(1, dt * 10);
+      if (m.isBeast) {
+        m.obj.position.set(0, 0, 0);
+        if (m.fx) m.fx.position.set(m.pos.x, 0, m.pos.z);
+        if (m.beast) { const S = m.beast.scale; tmp.subVectors(m.pos, m.prev).divideScalar(Math.max(1e-3, dt) * S); m.beast.a.follow(tmp2.copy(m.pos).divideScalar(S), tmp, { heading: m.yaw }); m.beast.a.update(dt); }
+        m.prev.copy(m.pos);
+      } else {
+        m.obj.position.x = m.pos.x; m.obj.position.z = m.pos.z; m.obj.position.y = 0;
+        m.obj.rotation.y += angDiff(m.obj.rotation.y, m.yaw) * Math.min(1, dt * 10);
+      }
       if (m.flash > 0) { m.flash -= dt; for (const mm of m.obj.userData.meshes) { if (!mm.material.emissive) continue; mm.material.emissive.setRGB(1, 1, 1); mm.material.emissiveIntensity = m.flash > 0 ? 0.6 : (m.kind === 'unique' ? 0.3 : m.kind === 'boss' ? 0.22 : m.kind === 'elite' ? 0.14 : 0); if (m.flash <= 0 && m.kind !== 'normal') mm.material.emissive.copy(m.glow); } }
       if (m.ring) m.ring.rotation.z += dt;
       if (m.aura) m.aura.material.opacity = 0.4 + Math.sin(this.t * 3) * 0.15;
