@@ -42,6 +42,7 @@ export class UI {
     world.on('chest', () => this.refreshWallet());
     world.on('region', (r) => { this.toast(L(r), 'region'); this.drawMinimapBase(); playMusic('neon'); });
     world.on('notice', (n) => this.notice(n));
+    world.on('log', (text, color) => this.log(text, color));
     world.on('kill', (m) => { if (m.kind === 'boss') { this.toast(`${L(m.name)} ✓`, 'gold'); playMusic('neon'); } if (this.tab === 'quests') this.refreshTab(); });
   }
   // --------------------------------------------------------------- layout
@@ -60,11 +61,12 @@ export class UI {
         <div class="hud-tr">
           <div class="wallet"><span data-w="gold"></span><button data-w="diamonds" data-a="shop"></button><span data-w="hammers"></span></div>
           <div class="hud-tr-row">
-            <div class="hud-btns"><button class="icon-btn" data-a="settings" aria-label="settings">⚙</button><button class="icon-btn shop-btn" data-a="shop" aria-label="shop"><img src="${ICON.diamond}" alt=""></button><button class="icon-btn" data-a="expand" aria-label="expand">⤢</button></div>
+            <div class="hud-btns"><button class="icon-btn" data-a="settings" aria-label="settings">⚙</button><button class="icon-btn shop-btn" data-a="shop" aria-label="shop"><img src="${ICON.diamond}" alt=""></button><button class="icon-btn" data-a="expand" aria-label="expand">⤢</button><button class="icon-btn cam-btn" data-a="camReset" aria-label="camera">⟲</button></div>
             <div class="mm-wrap"><canvas class="minimap" width="220" height="220"></canvas><span class="mm-label"></span></div>
           </div>
         </div>
         <div class="hud-bl"><button class="range-chip" data-a="cycleRange"></button><button class="auto-btn" data-a="autohunt"><b>⚔</b><span>${t('autoHunt')}</span><small></small></button></div>
+        <div class="lootlog"></div>
         <div class="hud-br"><div class="skillbar"></div><button class="auto-skill" data-a="autoskill">AUTO</button></div>
         <div class="toasts"></div>
         <div class="death" hidden><div>${t('defeated')}</div><small>${t('respawning')}</small></div>
@@ -143,7 +145,8 @@ export class UI {
     petGear(g) { if (G.upgradePetGear(g)) { sfx('forge'); this.world.refreshStats(); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); },
     travel(id) { this.world.loadRegion(id); G.save(); this.refreshTab(); },
     find() { if (this.world.goFindTarget()) { if (innerWidth <= innerHeight) { this.expanded = true; this.layout(); } } },
-    cam(n) { G.st().camera = +n; G.save(); this.refreshTab(); },
+    cam(n) { this.world.camPreset(+n); this.refreshTab(); },
+    camReset() { this.world.resetCamera(); sfx('click'); },
     range(n) { G.st().autoRange = +n; G.save(); this.refreshTab(); this.renderAutoBtn(); },
     claimMain() { if (G.claimMain()) { sfx('chest'); this.refreshTab(); this.refreshWallet(); } },
     claimDaily(id) { if (G.claimDaily(id)) { sfx('chest'); this.refreshTab(); this.refreshWallet(); } },
@@ -247,6 +250,15 @@ export class UI {
     if (w.hero) { const [x, y] = P(w.hero.pos.x, w.hero.pos.z); g.fillStyle = '#5fe08a'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     g.restore();
     g.strokeStyle = 'rgba(255,215,120,0.8)'; g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.stroke();
+  }
+  // ---- loot / exp log in a small box at the bottom right
+  log(text, color = '#ffe9a0') {
+    const box = $('.lootlog', this.root);
+    if (!box) return;
+    const d = document.createElement('div'); d.style.color = color; d.textContent = text;
+    box.appendChild(d);
+    while (box.children.length > 5) box.firstChild.remove();
+    box.classList.add('on'); clearTimeout(this.logT); this.logT = setTimeout(() => box.classList.remove('on'), 6000);
   }
   // ---- global notices (Silkroad-style), real and from other "players"
   notice(n) {
@@ -536,7 +548,9 @@ export class UI {
       <div class="set"><span>${t('music')}</span>${seg('music', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('sound')}</span>${seg('sfx', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('graphics')}</span>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['high', 'High']])}</div>
+      <div class="set"><span>${S.lang === 'tr' ? 'Tam ekran düzeltmesi' : 'Full-screen fix'}<br><small class="muted">${S.lang === 'tr' ? 'Altta boş şerit kalırsa dene' : 'Try if a strip stays empty at the bottom'}</small></span>${seg('fullfix', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('resetProgress')}</span><button class="btn sm" data-reset>${t('resetProgress')}</button></div>
+      <p class="small muted diag">${window.__viewportInfo ? esc(window.__viewportInfo()) : ''}</p>
       <p class="credits small muted">${t('credits')}: characters, monsters & props — KayKit by Kay Lousberg (CC0). Fox model — PixelMannen (CC0), rig/animation by tomkranis (CC-BY 4.0). Music & sound synthesised in-game.</p>
       <div class="btns"><button class="btn primary" data-a="close">${t('close')}</button></div>`);
     const pn = this.modal.querySelector('.pname');
@@ -549,6 +563,7 @@ export class UI {
         if (k === 'music') { setMusic(S.music); if (S.music) playMusic('neon'); }
         if (k === 'sfx') setSfx(S.sfx);
         if (k === 'quality') this.onQuality && this.onQuality();
+        if (k === 'fullfix') { window.__applyFullFix && window.__applyFullFix(); setTimeout(() => this.layout(), 50); }
         G.save(true);
         if (k === 'lang') { this.build(); this.layout(); }
         this.settingsModal();

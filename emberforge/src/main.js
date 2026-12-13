@@ -13,28 +13,39 @@ import { unlock, setMusic, setSfx, playMusic } from './audio.js';
 import { t } from './i18n.js';
 
 const S = G.load();
-// Home-screen (standalone) apps on iOS can report a viewport shorter than the screen, leaving a dead strip.
-// There, size the app to the largest trustworthy height (never taller than the physical screen); in a browser tab plain CSS is used.
+// iOS home-screen apps sometimes start with a viewport shorter than the screen (dead strip at the bottom).
+// Hiding and re-showing the full-height root makes WebKit measure the viewport again.
 const isStandalone = () => navigator.standalone === true || !!(window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
-function probe(unit) {
-  if (!(window.CSS && CSS.supports && CSS.supports('height', '100' + unit))) return 0;
-  const d = document.createElement('div');
-  d.style.cssText = `position:fixed;left:0;top:0;width:1px;height:100${unit};visibility:hidden;pointer-events:none`;
-  document.documentElement.appendChild(d);
-  const h = d.getBoundingClientRect().height; d.remove();
-  return h;
+function remeasure() {
+  if (!isStandalone()) return;
+  const el = document.getElementById('ui');
+  if (!el) return;
+  el.style.display = 'none'; void el.offsetHeight; void document.documentElement.offsetHeight;
+  el.style.display = '';
+  void el.offsetHeight;
 }
-function fitApp() {
-  const root = document.documentElement;
-  if (!isStandalone()) { root.style.removeProperty('--appH'); return; }
-  let h = Math.max(window.innerHeight, root.clientHeight, probe('vh'), probe('lvh'));
+// physical screen height, only when the reported screen clearly is this display
+function screenH() {
   const sw = (window.screen && screen.width) || 0, sh = (window.screen && screen.height) || 0;
-  const cap = innerHeight >= innerWidth ? Math.max(sw, sh) : Math.min(sw, sh);
-  if (cap >= window.innerHeight && h > cap) h = cap;
-  root.style.setProperty('--appH', Math.round(h) + 'px');
+  const portrait = innerHeight >= innerWidth;
+  const w = portrait ? Math.min(sw, sh) : Math.max(sw, sh), h = portrait ? Math.max(sw, sh) : Math.min(sw, sh);
+  return Math.abs(w - innerWidth) <= 2 && h >= innerHeight ? h : 0;
 }
-fitApp();
-addEventListener('resize', fitApp);
+function applyFullFix() {
+  const root = document.documentElement, h = screenH();
+  const on = !!S.fullfix && isStandalone() && h > 0;
+  root.classList.toggle('fullfix', on);
+  if (on) root.style.setProperty('--scrH', h + 'px'); else root.style.removeProperty('--scrH');
+}
+window.__viewportInfo = () => {
+  const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:0;left:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);visibility:hidden';
+  document.body.appendChild(p); const cs = getComputedStyle(p); const st = parseFloat(cs.paddingTop), sb = parseFloat(cs.paddingBottom); p.remove();
+  const vv = window.visualViewport;
+  return `vp ${innerWidth}×${innerHeight} · vv ${vv ? Math.round(vv.height) : '-'} · scr ${screen.width}×${screen.height} · dpr ${devicePixelRatio} · st ${st} sb ${sb} · app ${isStandalone() ? 'yes' : 'no'} · ui ${Math.round(document.getElementById('ui').getBoundingClientRect().height)}`;
+};
+window.__applyFullFix = applyFullFix;
+applyFullFix();
+remeasure();
 const ui = document.getElementById('ui');
 ui.innerHTML = `<div class="loading"><h1>EMBERFORGE</h1><div class="bar xp big"><i style="width:4%"></i></div><p>${t('loading')}</p></div>`;
 const bar = ui.querySelector('.bar i');
@@ -71,7 +82,7 @@ function start() {
   app.onQuality = () => { applyPR(); app.layout(); };
   world.loadRegion(S.region || 'vale');
   app.layout();
-  const refit = () => { fitApp(); app.layout(); };
+  const refit = () => { remeasure(); applyFullFix(); app.layout(); };
   addEventListener('resize', refit);
   addEventListener('orientationchange', () => setTimeout(refit, 300));
   addEventListener('pageshow', refit);

@@ -10,6 +10,7 @@ import { foliage, Ambient, campfire, pond, skyMaterial } from './scenery.js';
 
 export const HALF = 115; // playable half-size
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const L2 = (o) => (o ? o[G.st().lang] || o.en : '');
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -201,6 +202,7 @@ export class World {
     this.t = 0;
     this.viewW = 1; this.viewH = 1;
     this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3();
+    { const sc = G.st().cam; this.camCtl = sc && isFinite(sc.dist) ? { yaw: sc.yaw || 0, pitch: sc.pitch || 0.74, dist: sc.dist } : { yaw: 0, pitch: 0.74, dist: [11, 17, 24][G.st().camera ?? 1] ?? 17 }; }
     this.lights();
     this.bindInput();
   }
@@ -692,32 +694,64 @@ export class World {
   bindInput() {
     const el = this.overlay;
     el.style.touchAction = 'none';
-    let start = null;
+    const cam = this.camCtl;
+    const pts = new Map();
+    let start = null, pinch = null, orbit = null;
+    const two = () => { const [a, b] = [...pts.values()]; return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+    const rotate = (dx, dy) => { cam.yaw -= dx * 0.0085; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.005, 0.2, 1.32); cam.touched = true; };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      start = { x: e.offsetX, y: e.offsetY, id: e.pointerId, t: performance.now(), drag: false };
+      pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      if (pts.size >= 2) { start = null; orbit = null; this.joy = null; pinch = two(); return; }
+      if (e.pointerType === 'mouse' && e.button !== 0) { orbit = { x: e.offsetX, y: e.offsetY, id: e.pointerId }; return; }
+      // left part of the view: drag = move; right part: drag = turn the camera
+      start = { x: e.offsetX, y: e.offsetY, lx: e.offsetX, ly: e.offsetY, id: e.pointerId, t: performance.now(), drag: false, cam: e.offsetX > this.viewW * 0.55 };
       this.joy = null;
     });
     el.addEventListener('pointermove', (e) => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      if (pinch && pts.size >= 2) {
+        const g = two();
+        cam.dist = THREE.MathUtils.clamp(cam.dist * (pinch.d / g.d), 5, 34);
+        let da = g.ang - pinch.ang; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+        cam.yaw -= da;
+        cam.pitch = THREE.MathUtils.clamp(cam.pitch + (g.my - pinch.my) * 0.004, 0.2, 1.32);
+        cam.touched = true;
+        pinch = g; return;
+      }
+      if (orbit && e.pointerId === orbit.id) { rotate(e.offsetX - orbit.x, e.offsetY - orbit.y); orbit.x = e.offsetX; orbit.y = e.offsetY; return; }
       if (!start || e.pointerId !== start.id) return;
       const dx = e.offsetX - start.x, dy = e.offsetY - start.y;
-      if (!start.drag && Math.hypot(dx, dy) > 14) { start.drag = true; this.cancelAuto(); }
-      if (start.drag) {
-        const len = Math.min(60, Math.hypot(dx, dy));
-        const a = Math.atan2(dy, dx);
-        this.joy = { cx: start.x, cy: start.y, x: start.x + Math.cos(a) * len, y: start.y + Math.sin(a) * len, dx: Math.cos(a) * (len / 60), dz: Math.sin(a) * (len / 60) };
-      }
+      if (!start.drag && Math.hypot(dx, dy) > 12) { start.drag = true; if (!start.cam) this.cancelAuto(); }
+      if (!start.drag) return;
+      if (start.cam) { rotate(e.offsetX - start.lx, e.offsetY - start.ly); start.lx = e.offsetX; start.ly = e.offsetY; return; }
+      const len = Math.min(60, Math.hypot(dx, dy));
+      const a = Math.atan2(dy, dx);
+      const sx = Math.cos(a) * (len / 60), sy = Math.sin(a) * (len / 60);
+      // screen direction -> world direction for the current camera heading
+      const cy = Math.cos(cam.yaw), sn = Math.sin(cam.yaw);
+      this.joy = { cx: start.x, cy: start.y, x: start.x + Math.cos(a) * len, y: start.y + Math.sin(a) * len, dx: sx * cy + sy * sn, dz: -sx * sn + sy * cy };
     });
     const up = (e) => {
+      pts.delete(e.pointerId);
+      if (pinch) { if (pts.size < 2) { pinch = null; G.st().cam = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }; G.save(); } return; }
+      if (orbit && e.pointerId === orbit.id) { orbit = null; G.st().cam = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }; G.save(); return; }
       if (!start || e.pointerId !== start.id) return;
       if (!start.drag) this.tap(start.x, start.y);
+      else if (start.cam) { G.st().cam = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }; G.save(); }
       start = null; this.joy = null;
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = THREE.MathUtils.clamp(cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 5, 34); G.st().cam = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }; G.save(); }, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  camPreset(n) {
+    const c = this.camCtl; c.dist = [11, 17, 24][n] ?? 17; c.yaw = 0; c.pitch = 0.74;
+    G.st().camera = n; G.st().cam = { yaw: 0, pitch: 0.74, dist: c.dist }; G.save();
+  }
+  resetCamera() { this.camPreset(G.st().camera ?? 1); }
   project(v) { tmp.copy(v).project(this.camera); return { x: (tmp.x * 0.5 + 0.5) * this.viewW, y: (-tmp.y * 0.5 + 0.5) * this.viewH, z: tmp.z }; }
   tap(x, y) {
     if (!this.hero || this.hero.dead) return;
@@ -746,6 +780,8 @@ export class World {
     this.hero.chest = ch || null;
     this.marker = { pos: hit.clone(), t: 0 };
   }
+  get tr() { return G.st().lang === 'tr'; }
+  log(text, color) { this.emit('log', text, color); }
   setTarget(m) { this.hero.target = m; if (m) m.aggro = true; this.emit('target', m); }
   toggleAuto() {
     const h = this.hero;
@@ -835,7 +871,7 @@ export class World {
       S.bag.push(G.makeItem(S.hero, { minRarity: 4, ilvl: mob.lvl + 2 })); loot.push('item');
       const charms = CHARMS.filter((c) => c.region === this.region.id);
       if (Math.random() < 0.5) { const c = charms[Math.floor(Math.random() * charms.length)]; G.addCharm(c.id); this.emit('charm', c); }
-      this.number(mob, 0, '#7fe3ff', true, `+${dia} 💎`);
+      this.log(`+${dia} ${this.tr ? 'Elmas' : 'Gems'} 💎`, '#7fe3ff');
       if (mob.slot) { mob.slot.mob = null; mob.slot.at = this.t + 200 + Math.random() * 160; }
       this.vfx.pillar(mob.pos, mob.glow.getStyle(), 16, 1.2, 2);
       this.emit('notice', { kind: 'kill', name: mob.name, player: G.playerName(), color: mob.glow.getStyle() });
@@ -854,9 +890,13 @@ export class World {
       const charms = CHARMS.filter((c) => c.region === this.region.id);
       const c = charms[Math.floor(Math.random() * charms.length)]; G.addCharm(c.id); this.emit('charm', c);
     }
-    this.number(mob, 0, '#ffd23f', false, `+${gold}g  +${exp < 10 ? exp.toFixed(1) : Math.round(exp)} XP`);
+    const xs = exp < 10 ? exp.toFixed(1) : Math.round(exp).toLocaleString('en-US');
+    this.log(this.tr ? `${L2(mob.name)} öldürüldü · +${xs} EXP` : `${L2(mob.name)} slain · +${xs} EXP`, '#b9f27a');
+    this.log(`+${gold.toLocaleString('en-US')} ${this.tr ? 'Altın' : 'Gold'}`, '#ffd23f');
+    if (loot.includes('item')) this.log(this.tr ? '✦ Değerli bir eşya düştü!' : '✦ A rare item dropped!', '#c08bff');
     this.vfx.burst(mob.pos.clone().setY(1), mob.glow ? mob.glow.getStyle() : this.region.glow, mob.kind === 'boss' || mob.kind === 'unique' ? 30 : 10, 0.5, 4, 3);
-    if (loot.includes('hammer')) this.number(mob, 0, '#9fe3ff', false, mob.kind === 'boss' ? '🔨 +10' : '🔨 +1');
+    if (loot.includes('hammer')) this.log(`🔨 +${mob.kind === 'boss' ? 10 : mob.kind === 'elite' ? 2 : 1} ${this.tr ? 'Çekiç' : 'Hammer'}`, '#9fe3ff');
+    if (loot.includes('iron')) this.log(`+${5 + mob.lvl} ${this.tr ? 'Demir' : 'Iron'}`, '#c9c9d6');
     sfx('kill');
     this.emit('kill', mob, loot);
     if (S.level > lvBefore) this.onLevelUp(lvBefore);
@@ -870,6 +910,7 @@ export class World {
     sfx('levelup');
     const stageBefore = [10, 40, 80, 120].filter((l) => before >= l).length;
     this.refreshStats(true);
+    this.log(this.tr ? `★ Seviye atladın! Seviye ${G.st().level}` : `★ Level up! Level ${G.st().level}`, '#ffcf5a');
     this.emit('levelup', G.st().level, G.evolutionStage() > stageBefore);
     if (G.evolutionStage() > stageBefore) this.evolve();
   }
@@ -1140,7 +1181,7 @@ export class World {
     S.stats.chests++; G.dailyAdd('chests');
     const p = new THREE.Vector3(c.x, 1, c.z);
     this.vfx.burst(p, '#ffd23f', 24, 0.6, 5, 6); this.vfx.pillar(new THREE.Vector3(c.x, 0, c.z), '#ffd23f', 4, 0.7, 0.7);
-    this.number({ pos: p, height: 1.4 }, 0, '#ffd23f', true, `+${gold}g  +${ore} ore${dia ? `  +${dia}💎` : ''}`);
+    this.log(`${this.tr ? 'Sandık' : 'Chest'}: +${gold.toLocaleString('en-US')} ${this.tr ? 'Altın' : 'Gold'} · +${ore} ${this.tr ? 'Cevher' : 'Ore'}${dia ? ` · +${dia} 💎` : ''}`, '#ffd23f');
     sfx('chest');
     this.emit('chest', { gold, ore, dia });
     G.save();
@@ -1277,16 +1318,20 @@ export class World {
   updateCamera(dt) {
     const h = this.hero;
     if (!h) return;
-    const zoom = [12, 17, 23][G.st().camera ?? 1];
-    let dist = zoom, pitch = 0.74;
+    const c = this.camCtl;
+    let dist = c.dist, pitch = c.pitch;
+    const yaw = c.yaw;
     if (this.cinematic) {
       this.cinematic.t += dt;
       const k = Math.sin(Math.min(1, this.cinematic.t / this.cinematic.dur) * Math.PI);
-      dist = THREE.MathUtils.lerp(zoom, 6, k); pitch = THREE.MathUtils.lerp(0.74, 0.4, k);
+      dist = THREE.MathUtils.lerp(c.dist, 6, k); pitch = THREE.MathUtils.lerp(c.pitch, 0.4, k);
       if (this.cinematic.t > this.cinematic.dur) this.cinematic = null;
     }
-    const target = new THREE.Vector3(h.pos.x, 1.6, h.pos.z - dist * 0.08);
-    const pos = new THREE.Vector3(h.pos.x, Math.sin(pitch) * dist + 1, h.pos.z + Math.cos(pitch) * dist);
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw); // ground direction the camera looks along
+    const target = new THREE.Vector3(h.pos.x + fx * dist * 0.08, 1.6, h.pos.z + fz * dist * 0.08);
+    const ch = Math.cos(pitch) * dist;
+    const pos = new THREE.Vector3(h.pos.x - fx * ch, Math.sin(pitch) * dist + 1, h.pos.z - fz * ch);
+    if (c.touched) { c.touched = false; this.camPos.lerp(pos, 0.6); }
     if (this.snapCamera) { this.camPos.copy(pos); this.camLook.copy(target); this.snapCamera = false; }
     this.camPos.lerp(pos, Math.min(1, dt * 6));
     this.camLook.lerp(target, Math.min(1, dt * 8));
