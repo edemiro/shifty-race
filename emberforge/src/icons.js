@@ -1,7 +1,7 @@
 // Icons: 3D renders of heroes/weapons/pets + painted icons for gear, skills, currencies.
 import * as THREE from 'three';
 import { buildCharacter, charNode, fox, CLIPS } from './assets.js';
-import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS } from './data.js';
+import { HEROES, SERIES, RARITIES, ELEMENT_COLORS, PETS , heroLook } from './data.js';
 
 export const ICON = {};
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -27,11 +27,11 @@ export function render3D() {
   };
   ICON.hero = {}; ICON.heroFull = {}; ICON.weapon = {};
   for (const h of Object.values(HEROES)) {
-    const o = buildCharacter(h.model, { hideable: h.hide, show: h.weapons[0].main });
+    const o = buildCharacter(h.model, { ...heroLook(h), show: h.weapons[0].main });
     const m = new THREE.AnimationMixer(o); m.clipAction(CLIPS.Idle).play(); m.update(0.6);
     o.rotation.y = 0.35;
     ICON.hero[h.id] = shot(o, new THREE.Vector3(0.35, 1.55, 2.1), new THREE.Vector3(0, 1.3, 0), 192);
-    const o2 = buildCharacter(h.model, { hideable: h.hide, show: h.weapons[3].main });
+    const o2 = buildCharacter(h.model, { ...heroLook(h), show: h.weapons[3].main });
     const m2 = new THREE.AnimationMixer(o2); m2.clipAction(CLIPS[h.melee ? '2H_Melee_Idle' : 'Idle']).play(); m2.update(0.8);
     o2.rotation.y = 0.45;
     ICON.heroFull[h.id] = shot(o2, new THREE.Vector3(0.6, 1.3, 4.6), new THREE.Vector3(0, 0.95, 0), 320);

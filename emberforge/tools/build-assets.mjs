@@ -28,7 +28,7 @@ async function finish(doc, file) {
 
 // ---- characters (no animations)
 fs.mkdirSync(`${OUT}/chars`, { recursive: true });
-const chars = { Knight: `${ADV}/Characters/gltf/Knight.glb`, Rogue_Hooded: `${ADV}/Characters/gltf/Rogue_Hooded.glb`, Barbarian: `${ADV}/Characters/gltf/Barbarian.glb`, Mage: `${ADV}/Characters/gltf/Mage.glb`,
+const chars = { Knight: `${ADV}/Characters/gltf/Knight.glb`, Rogue_Hooded: `${ADV}/Characters/gltf/Rogue_Hooded.glb`, Rogue: `${ADV}/Characters/gltf/Rogue.glb`, Barbarian: `${ADV}/Characters/gltf/Barbarian.glb`, Mage: `${ADV}/Characters/gltf/Mage.glb`,
   Skeleton_Warrior: `${SKL}/Characters/gltf/Skeleton_Warrior.glb`, Skeleton_Mage: `${SKL}/Characters/gltf/Skeleton_Mage.glb`, Skeleton_Rogue: `${SKL}/Characters/gltf/Skeleton_Rogue.glb`, Skeleton_Minion: `${SKL}/Characters/gltf/Skeleton_Minion.glb` };
 for (const [name, f] of Object.entries(chars)) {
   const doc = await io.read(f);

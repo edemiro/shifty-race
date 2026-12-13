@@ -10,7 +10,7 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = {};
 export const CLIPS = {};
-const CHAR_FILES = ['Knight', 'Rogue_Hooded', 'Barbarian', 'Mage', 'Skeleton_Warrior', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Minion'];
+const CHAR_FILES = ['Knight', 'Rogue_Hooded', 'Rogue', 'Barbarian', 'Mage', 'Skeleton_Warrior', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Minion'];
 const PACKS = ['nature', 'buildings', 'dungeon', 'spooky', 'skelgear', 'fox'];
 
 function load(url) { return new Promise((res, rej) => loader.load(url, res, undefined, rej)); }
@@ -102,13 +102,67 @@ function normalizeGeo(g, boneIndex) {
   else { const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; out.setIndex(new THREE.BufferAttribute(idx, 1)); }
   return out;
 }
-export function buildCharacter(name, { hideable = [], show = [], attach = [] } = {}) {
+// Hair/beard sit in one column of the shared KayKit gradient atlas: recolor just that block.
+const hairTex = new Map();
+function recolorHair(map, color) {
+  const key = map.uuid + color;
+  if (hairTex.has(key)) return hairTex.get(key);
+  const img = map.image, W = img.width, H = img.height;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const x0 = Math.floor(W * 0.13), x1 = Math.ceil(W * 0.25), y1 = Math.ceil(H * 0.27);
+  const d = g.getImageData(x0, 0, x1 - x0, y1);
+  const px = d.data, T = new THREE.Color(color);
+  let sum = 0, n = 0;
+  for (let i = 0; i < px.length; i += 4) { sum += 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]; n++; }
+  const mid = Math.max(20, sum / n);
+  const tr = T.r * 255, tg = T.g * 255, tb = T.b * 255;
+  for (let i = 0; i < px.length; i += 4) {
+    const l = (0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]) / mid;
+    const k = 0.35 + 0.65 * l;
+    px[i] = Math.min(255, tr * k); px[i + 1] = Math.min(255, tg * k); px[i + 2] = Math.min(255, tb * k);
+  }
+  g.putImageData(d, x0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = 4;
+  t.magFilter = map.magFilter; t.minFilter = map.minFilter;
+  hairTex.set(key, t);
+  return t;
+}
+// A skinned part taken from another adventurer (same rig): re-expressed in this skeleton's bind space.
+function foreignPart(skeleton, refBindInv, from, meshName) {
+  const src = cache['char:' + from].scene.getObjectByName(meshName);
+  if (!src || !src.isSkinnedMesh) return null;
+  const g = normalizeGeo(src.geometry);
+  const S2 = src.skeleton;
+  const map = S2.bones.map((b) => Math.max(0, skeleton.bones.findIndex((x) => x.name === b.name)));
+  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, nor = g.attributes.normal;
+  const M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+  const mats = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    let best = 0, bw = -1;
+    for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
+    if (!mats.has(best)) {
+      const j = map[best];
+      const m = new THREE.Matrix4().copy(refBindInv).multiply(new THREE.Matrix4().copy(skeleton.boneInverses[j]).invert()).multiply(S2.boneInverses[best]).multiply(src.bindMatrix);
+      mats.set(best, [m, new THREE.Matrix3().getNormalMatrix(m)]);
+    }
+    const [m, nm] = mats.get(best);
+    v.fromBufferAttribute(pos, i).applyMatrix4(m); pos.setXYZ(i, v.x, v.y, v.z);
+    v.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); nor.setXYZ(i, v.x, v.y, v.z);
+    for (let k = 0; k < 4; k++) si.setComponent(i, k, map[si.getComponent(i, k)]);
+  }
+  return { g, mat: src.material };
+}
+export function buildCharacter(name, { hideable = [], show = [], attach = [], parts = [], hide = [], hair = null } = {}) {
   const obj = SkeletonUtils.clone(cache['char:' + name].scene);
   for (const n of hideable) { const o = obj.getObjectByName(n); if (o) o.visible = show.includes(n); }
+  for (const n of hide) { const o = obj.getObjectByName(n); if (o) o.visible = false; }
   for (const a of attach) {
     const bone = obj.getObjectByName(a.bone) || obj.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(a.bone));
     const p = prop(a.pack, a.name);
     if (!bone || !p) continue;
+    if (a.color) p.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set(a.color); } });
     if (a.pos) p.position.fromArray(a.pos);
     if (a.rot) p.rotation.fromArray(a.rot);
     if (a.scale) p.scale.setScalar(a.scale);
@@ -128,13 +182,24 @@ export function buildCharacter(name, { hideable = [], show = [], attach = [] } =
   const refModelInv = new THREE.Matrix4().copy(ref.matrixWorld).invert();
   const byMat = new Map();
   const push = (mat, g) => { const k = mat; if (!byMat.has(k)) byMat.set(k, []); byMat.get(k).push(g); };
+  const headMats = new Map();
+  const hairMat = (mat) => {
+    if (!hair || !mat.map) return mat;
+    if (!headMats.has(mat)) { const c = mat.clone(); c.map = recolorHair(mat.map, hair); headMats.set(mat, c); }
+    return headMats.get(mat);
+  };
+  for (const p of parts) {
+    const f = foreignPart(skeleton, ref.bindMatrixInverse, p.from, p.mesh);
+    if (f) push(hairMat(f.mat), f.g);
+  }
   for (const m of skinned) {
     const g = normalizeGeo(m.geometry);
     // meshes may carry different inverse-bind matrices (quantisation): fold the difference into the vertices
     const D = new THREE.Matrix4().copy(skeleton.boneInverses[0]).invert().multiply(m.skeleton.boneInverses[0]);
     _m.copy(ref.bindMatrixInverse).multiply(D).multiply(m.bindMatrix);
     g.applyMatrix4(_m);
-    push(Array.isArray(m.material) ? m.material[0] : m.material, g);
+    const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;
+    push(/_Head/.test(m.name) ? hairMat(mat0) : mat0, g);
   }
   for (const m of rigid) {
     let b = m.parent;

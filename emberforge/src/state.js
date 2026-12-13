@@ -1,4 +1,5 @@
 // Save data, derived stats and economy rules.
+import { SPECIALS, WINGS, BOOSTS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, RARITIES, SERIES, seriesFor, CHARMS, PETS, EGGS, PET_STAGES, EVOLUTIONS, SKINS, DAILY, MAIN_QUESTS, REGIONS, expNeed, MAX_LEVEL, WEAPON_NAMES, SLOT_NAMES } from './data.js';
 
 const KEY = 'emberforge-save-v1';
@@ -8,7 +9,7 @@ export const onChange = (f) => listeners.add(f);
 export const emit = (what) => { for (const f of listeners) f(what); };
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-function heroBlank() { return { skills: {}, bar: [], auto: true, skin: 'default', equip: {} }; }
+function heroBlank() { return { skills: {}, bar: [], auto: true, skin: 'default', wing: 'none', equip: {} }; }
 function fresh() {
   const heroes = {};
   for (const id of HERO_IDS) heroes[id] = heroBlank();
@@ -23,6 +24,7 @@ function fresh() {
     daily: { day: today(), prog: {}, claimed: {} },
     quest: 0, stats: { kills: 0, forges: 0, elites: 0, casts: 0, chests: 0, upgrades: 0, bosses: 0 },
     camera: 1, autoRange: 20, skinsOwned: ['default'], evoSeen: 0, played: 0,
+    wingsOwned: ['none'], boosts: {}, gifts: {}, playerName: '', seenSelect2: true, uniqueKills: 0,
   };
 }
 export function load() {
@@ -32,6 +34,11 @@ export function load() {
   S = Object.assign(fresh(), raw || {});
   for (const id of HERO_IDS) S.heroes[id] = Object.assign(heroBlank(), S.heroes[id] || {});
   if (S.daily.day !== today()) S.daily = { day: today(), prog: {}, claimed: {} };
+  if (![20, 50, 100].includes(S.autoRange)) S.autoRange = 20;
+  if (!raw) S.gifts.launch = true; // brand-new saves get the gift via the welcome flow below
+  if (raw && raw.seenSelect2 === undefined) S.seenSelect2 = false; // existing players see the new 8-hero select once
+  // one-time founder gift: plenty of gems to try the new shop
+  if (!S.gifts.founder) { S.gifts.founder = true; S.diamonds += 100000; S.giftPending = 100000; }
   regenHammers();
   return S;
 }
@@ -59,6 +66,7 @@ export const nextHammerIn = () => Math.max(0, HAMMER_EVERY - (Date.now() - S.ham
 
 // ------------------------------------------------------------------ progression
 export const heroDef = () => HEROES[S.hero];
+export const playerName = () => (S.playerName || '').trim() || HEROES[S.hero].name;
 export const H = () => S.heroes[S.hero];
 export const levelCap = MAX_LEVEL;
 export function skillPointsTotal() { return S.level; }
@@ -74,28 +82,75 @@ export function addExp(x) {
   if (ups) emit('levelup');
   return ups;
 }
-export const monsterExp = (lvl, kind) => (1 + 0.07 * lvl) * (kind === 'boss' ? 12 : kind === 'elite' ? 3 : 1);
-export const monsterGold = (lvl, kind) => Math.round((2 + 1.3 * lvl) * (kind === 'boss' ? 15 : kind === 'elite' ? 3 : 1));
+const KMUL = { normal: [1, 1], elite: [3, 3], boss: [12, 15], unique: [22, 25] };
+export const monsterExp = (lvl, kind) => (1 + 0.07 * lvl) * KMUL[kind][0];
+export const monsterGold = (lvl, kind) => Math.round((2 + 1.3 * lvl) * KMUL[kind][1]);
+// Level gap rules (Silkroad-like): higher monsters hit harder, shrug off your blows and give more EXP.
+export function levelGap(mobLvl) {
+  const d = mobLvl - S.level;
+  if (d > 0) return { d, dealt: Math.max(0.3, 1 - 0.07 * d), taken: Math.min(3.2, 1 + 0.14 * d + 0.012 * d * d), miss: Math.min(0.45, 0.045 * d), exp: Math.min(2, 1 + 0.08 * d) };
+  return { d, dealt: Math.min(1.25, 1 - 0.02 * d), taken: Math.max(0.55, 1 + 0.045 * d), miss: 0, exp: Math.max(0.1, 1 + 0.09 * d) };
+}
+export const boostOn = (k) => (S.boosts[k] || 0) > Date.now();
+export const boostLeft = (k) => Math.max(0, (S.boosts[k] || 0) - Date.now());
 export function monsterStats(lvl, kind) {
   const hp = 30 + 14 * lvl + 0.55 * lvl * lvl;
   const atk = 2 + 1.6 * lvl + 0.025 * lvl * lvl;
-  const m = kind === 'boss' ? [12, 2.2] : kind === 'elite' ? [3, 1.5] : [1, 1];
+  const m = kind === 'boss' ? [12, 2.2] : kind === 'unique' ? [26, 2.7] : kind === 'elite' ? [3, 1.5] : [1, 1];
   return { hp: Math.round(hp * m[0]), atk: atk * m[1], def: 2 + lvl * 1.2 };
 }
 
 // ------------------------------------------------------------------ items
 let rnd = Math.random;
 const rarityName = (r) => L(RARITIES[r]);
+export const specialDef = (it) => it && it.special && SPECIALS.find((x) => x.id === it.special);
 export function itemName(it) {
+  const sp = specialDef(it);
+  if (sp) return `${L(sp)} ★`;
   const s = SERIES[it.series];
   if (it.slot === 'weapon') return `${L(s)} ${(WEAPON_NAMES[it.hero][S.lang] || WEAPON_NAMES[it.hero].en)[it.variant]}`;
   return `${L(s)} ${L(SLOT_NAMES[it.slot])}`;
 }
+function specialBase(sp, ilvl) {
+  const b = { atk: (6 + 2.6 * ilvl) * RARITIES[5].mult * sp.atk, crit: 0.05 + (sp.crit || 0) };
+  if (sp.aspd) b.aspd = sp.aspd;
+  if (sp.lifesteal) b.lifesteal = sp.lifesteal;
+  return b;
+}
 export function itemStats(it) {
   const k = 1 + 0.06 * it.plus;
   const o = {};
-  for (const [a, v] of Object.entries(it.base)) o[a] = v * k;
+  const sp = specialDef(it);
+  const base = sp ? specialBase(sp, Math.max(it.ilvl, S.level + 5)) : it.base;
+  for (const [a, v] of Object.entries(base)) o[a] = v * k;
   return o;
+}
+// ------------------------------------------------------------------ gem shop
+export function buySpecial(id) {
+  const sp = SPECIALS.find((x) => x.id === id);
+  if (!sp || S.diamonds < sp.cost) return null;
+  S.diamonds -= sp.cost;
+  const it = { id: S.nextId++, hero: S.hero, slot: 'weapon', rarity: 5, series: SERIES.indexOf(seriesFor(Math.max(1, S.level))), ilvl: Math.max(1, S.level) + 5, plus: 0, base: {}, variant: sp.variant, special: sp.id };
+  S.bag.push(it);
+  equip(it);
+  save(true); emit('wallet');
+  return it;
+}
+export function buyWing(id) {
+  const w = WINGS.find((x) => x.id === id);
+  if (!w) return false;
+  if (!S.wingsOwned.includes(id)) { if (S.diamonds < w.cost) return false; S.diamonds -= w.cost; S.wingsOwned.push(id); }
+  H().wing = id; save(true); emit('wallet');
+  return true;
+}
+export function buyBoost(id) {
+  const b = BOOSTS.find((x) => x.id === id);
+  if (!b || S.diamonds < b.cost) return false;
+  S.diamonds -= b.cost;
+  if (b.boost) S.boosts[b.boost] = Math.max(Date.now(), S.boosts[b.boost] || 0) + b.mins * 60000;
+  if (b.give) for (const [k, v] of Object.entries(b.give)) { if (k === 'goldLv') S.gold += v * Math.max(1, S.level); else S[k] = (S[k] || 0) + v; }
+  save(true); emit('wallet');
+  return true;
 }
 export function itemPower(it) {
   const s = itemStats(it);
@@ -105,6 +160,7 @@ function rollRarity(boost = 0) {
   const fl = S.forge.lvl;
   const w = [60, 26, 10, 3.2, 0.7, 0.1].map((x, i) => x * (i === 0 ? Math.max(0.2, 1 - 0.035 * (fl - 1)) : 1 + 0.13 * (fl - 1) * i * 0.5));
   if (boost) for (let i = 0; i < boost; i++) w[i] = 0;
+  if (boostOn('luck')) for (let i = 3; i < w.length; i++) w[i] *= 2.5;
   const tot = w.reduce((a, b) => a + b, 0);
   let r = rnd() * tot;
   for (let i = 0; i < w.length; i++) { if ((r -= w[i]) <= 0) return i; }

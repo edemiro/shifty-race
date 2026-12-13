@@ -13,6 +13,19 @@ import { unlock, setMusic, setSfx, playMusic } from './audio.js';
 import { t } from './i18n.js';
 
 const S = G.load();
+// iOS home-screen apps can report a viewport shorter than the screen (leaving a dead strip at the bottom): size the app to the real screen.
+function fitApp() {
+  let h = window.innerHeight;
+  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (standalone && screen && screen.height) {
+    const portrait = innerHeight >= innerWidth;
+    const sh = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+    if (sh > h && sh - h < 160) h = sh;
+  }
+  document.documentElement.style.setProperty('--appH', h + 'px');
+}
+fitApp();
+addEventListener('resize', fitApp);
 const ui = document.getElementById('ui');
 ui.innerHTML = `<div class="loading"><h1>EMBERFORGE</h1><div class="bar xp big"><i style="width:4%"></i></div><p>${t('loading')}</p></div>`;
 const bar = ui.querySelector('.bar i');
@@ -29,7 +42,8 @@ async function boot() {
   currencyIcons();
   render3D();
   bar.style.width = '96%';
-  if (!S.hero) heroSelect((id) => { S.hero = id; G.save(true); start(); });
+  if (!S.hero) heroSelect((id) => { S.hero = id; S.seenSelect2 = true; G.save(true); start(); });
+  else if (!S.seenSelect2) heroSelect((id) => { if (id !== S.hero) G.switchHero(id); S.seenSelect2 = true; G.save(true); start(); }, S.hero);
   else start();
 }
 
@@ -48,8 +62,9 @@ function start() {
   app.onQuality = () => { applyPR(); app.layout(); };
   world.loadRegion(S.region || 'vale');
   app.layout();
-  addEventListener('resize', () => app.layout());
-  addEventListener('orientationchange', () => setTimeout(() => app.layout(), 300));
+  addEventListener('resize', () => { fitApp(); app.layout(); });
+  addEventListener('orientationchange', () => setTimeout(() => { fitApp(); app.layout(); }, 300));
+  if (S.giftPending) { const n = S.giftPending; delete S.giftPending; G.save(true); setTimeout(() => app.giftModal(n), 900); }
   let last = performance.now();
   const loop = (now) => {
     requestAnimationFrame(loop);

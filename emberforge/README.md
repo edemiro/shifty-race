@@ -27,3 +27,11 @@ npm run build   # dist/ yayınlanacak dosyalar
 - Karakterler, canavarlar ve dekorlar: **KayKit**, Kay Lousberg (CC0).
 - Tilki modeli: PixelMannen (CC0). Rig ve animasyon: tomkranis (CC-BY 4.0), Khronos glTF Sample Assets üzerinden.
 - `tools/build-assets.mjs`, orijinal paketlerden sıkıştırılmış `public/assets/*.glb` dosyalarını üretir.
+
+## v3 yenilikleri
+- 8 kahraman: 4 erkek + 4 kadın, başlangıçta cinsiyet seçimi.
+- Elmas Mağazası: 15 kostüm (parçacık auralı), 7 kanat, 8 özel silah (seviyenle güçlenir), takviyeler.
+- Özel canavarlar (her bölgede 4 tane): haritada dolaşır, belirince ve ölünce ekranın üstünde duyuru çıkar.
+- Seviye farkı: senden yüksek seviyeli canavarlar daha sert vurur, daha zor hasar alır (ıska), daha çok TP verir.
+- Harita ~2,3 kat büyük, vahşi kamplar, daha çok seçkin canavar.
+- Oto avlanma 20/50/100 m menzil, hedef yoksa çevrede dolaşarak av arar.

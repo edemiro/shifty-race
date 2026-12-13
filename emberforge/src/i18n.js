@@ -17,5 +17,11 @@ const D = {
   autoHunt: ['AUTO', 'OTO'], loading: ['Loading the world…', 'Dünya yükleniyor…'], target: ['Target', 'Hedef'], stage: ['Stage', 'Evre'], stars: ['Stars', 'Yıldız'],
   setBonus: ['Set bonus', 'Set bonusu'], close: ['Close', 'Kapat'], details: ['Details', 'Detay'], unequip: ['Unequip', 'Çıkar'], perk: ['Perk', 'Yetenek'], notEnough: ['Not enough', 'Yetersiz'],
   install: ['Install app', 'Uygulamayı yükle'], installHow: ['In Safari tap Share → Add to Home Screen', 'Safari’de Paylaş → Ana Ekrana Ekle’ye dokun'], buy: ['Buy', 'Satın al'], owned: ['Owned', 'Sahip'], use: ['Use', 'Kullan'], inUse: ['In use', 'Kullanımda'],
+  shop: ['Gem Shop', 'Elmas Mağazası'], costumes: ['Costumes', 'Kostümler'], wings: ['Wings', 'Kanatlar'], weapons: ['Special weapons', 'Özel Silahlar'], boosts: ['Boosts', 'Takviyeler'],
+  male: ['Male', 'Erkek'], female: ['Female', 'Kadın'], appearance: ['Appearance', 'Görünüm'], openShop: ['Open shop', 'Mağazayı aç'], gift: ['Founder gift!', 'Kurucu hediyesi!'],
+  giftText: ['Gems to spend on costumes, wings and special weapons.', 'Kostüm, kanat ve özel silahlarda harcaman için elmas.'], playerName: ['Player name', 'Oyuncu adı'],
+  appeared: ['has appeared in', 'belirdi:'], killedBy: ['was slain by', 'öldürüldü, kahraman:'], specialNote: ['Mythic · scales with your level', 'Mitik · seviyenle güçlenir'],
+  active2: ['active', 'aktif'], uniques: ['Unique monsters', 'Özel canavarlar'], newHeroes: ['New heroes! 4 male + 4 female', 'Yeni kahramanlar! 4 erkek + 4 kadın'], keep: ['Keep', 'Devam'],
+  wingNote: ['Shown on every hero', 'Tüm kahramanlarda görünür'], range: ['Range', 'Menzil'], forged: ['forged a Mythic item!', 'Mitik eşya dövdü!'], upgradedTo: ['upgraded gear to', 'ekipmanını yükseltti:'],
 };
 export function t(k) { const v = D[k]; if (!v) return k; return st() && st().lang === 'tr' ? v[1] : v[0]; }

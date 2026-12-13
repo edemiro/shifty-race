@@ -1,6 +1,6 @@
 // Static game data: heroes, skills, items, regions, monsters, pets, quests.
 
-export const HEROES = {
+const KIT = {
   rowan: {
     id: 'rowan', name: 'Rowan', cls: { en: 'Swordmaster', tr: 'Kılıç Ustası' }, model: 'Knight', color: '#ff6a3d', element: 'fire',
     desc: { en: 'Fearless frontliner. Fire blade, high damage.', tr: 'Korkusuz ön saf. Ateş kılıcı, yüksek hasar.' },
@@ -35,7 +35,21 @@ export const HEROES = {
     attacks: ['Spellcast_Shoot'], attacks2H: ['Spellcast_Shoot'], idle: 'Idle', run: 'Running_A', weaponIcon: '2H_Staff', projectile: 'orb',
   },
 };
+// 8 heroes: 4 classes (kits), each with a male and a female look. Looks swap heads between
+// the KayKit adventurers (same rig) and recolor the hair.
+const mk = (id, name, gender, kit, look, extra = {}) => ({ ...KIT[kit], id, name, gender, kit, ...look, ...extra });
+export const HEROES = {
+  rowan: mk('rowan', 'Rowan', 'm', 'rowan', { model: 'Knight' }),
+  kael: mk('kael', 'Kael', 'm', 'lyra', { model: 'Rogue', parts: [{ from: 'Barbarian', mesh: 'Barbarian_Head' }], hideParts: ['Rogue_Head'], hair: '#6b4a32' }, { color: '#4fe0b0' }),
+  garrick: mk('garrick', 'Garrick', 'm', 'garrick', { model: 'Barbarian' }),
+  aldric: mk('aldric', 'Aldric', 'm', 'selene', { model: 'Mage', parts: [{ from: 'Barbarian', mesh: 'Barbarian_Head' }], hideParts: ['Mage_Head'], hair: '#e8e8f0' }, { color: '#8fa8ff' }),
+  elara: mk('elara', 'Elara', 'f', 'rowan', { model: 'Knight', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Knight_Head', 'Knight_Helmet'], hair: '#f2c75c' }, { color: '#ffb347' }),
+  lyra: mk('lyra', 'Lyra', 'f', 'lyra', { model: 'Rogue' }),
+  brynja: mk('brynja', 'Brynja', 'f', 'garrick', { model: 'Barbarian', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Barbarian_Head'], hair: '#c8462a' }, { color: '#ff8a5a' }),
+  selene: mk('selene', 'Selene', 'f', 'selene', { model: 'Mage', parts: [{ from: 'Rogue', mesh: 'Rogue_Head' }], hideParts: ['Mage_Head'], hair: '#cbb8f0' }),
+};
 export const HERO_IDS = Object.keys(HEROES);
+export const heroLook = (d) => ({ hideable: d.hide, parts: d.parts || [], hide: d.hideParts || [], hair: d.hair || null });
 
 // Skill kinds: strike, wave, nova, rain, projectile, multishot, meteor, dash, buff, heal, shield
 const S = (id, en, tr, kind, lvl, cd, pow, extra = {}) => ({ id, name: { en, tr }, kind, unlock: lvl, cd, pow, ...extra });
@@ -85,6 +99,7 @@ export const SKILLS = {
     S('supernova', 'Supernova', 'Süpernova', 'meteor', 80, 30, 7.0),
   ],
 };
+for (const [id, h] of Object.entries(HEROES)) if (!SKILLS[id]) SKILLS[id] = SKILLS[h.kit];
 export const SKILL_MAX = 20;
 export const ELEMENT_COLORS = { fire: ['#ffb347', '#ff4d1a'], frost: ['#c9f1ff', '#3aa0ff'], storm: ['#fff3a0', '#ffb000'], arcane: ['#f1c8ff', '#8a3dff'] };
 
@@ -118,6 +133,7 @@ export const WEAPON_NAMES = {
   garrick: { en: ['Axe', 'Hatchet', 'War Axe', 'Greataxe'], tr: ['Balta', 'Nacak', 'Savaş Baltası', 'Büyük Balta'] },
   selene: { en: ['Wand', 'Scepter', 'Staff', 'Archstaff'], tr: ['Değnek', 'Asa', 'Değnek Asa', 'Büyük Asa'] },
 };
+for (const [id, h] of Object.entries(HEROES)) if (!WEAPON_NAMES[id]) WEAPON_NAMES[id] = WEAPON_NAMES[h.kit];
 
 // Regions: 20 levels each. tint = monster tint, glow = elite/boss emissive
 export const REGIONS = [
@@ -201,12 +217,69 @@ export const EVOLUTIONS = [
   { lvl: 80, en: 'Winged', tr: 'Kanatlı' },
   { lvl: 120, en: 'Sovereign', tr: 'Hükümdar' },
 ];
+// ---- Gem shop catalogue -------------------------------------------------------
+// Costumes: tint + glow + an aura of particles around the hero.
 export const SKINS = [
   { id: 'default', en: 'Classic', tr: 'Klasik', tint: null, cost: 0 },
-  { id: 'crescent', en: 'Night Crescent', tr: 'Gece Hilali', tint: '#8f9cff', glow: '#b8c4ff', cost: 80 },
-  { id: 'crystal', en: 'Ice Crystal', tr: 'Buz Kristali', tint: '#bfefff', glow: '#7fd8ff', cost: 120 },
-  { id: 'phoenix', en: 'Phoenix Fire', tr: 'Anka Ateşi', tint: '#ffb27a', glow: '#ff6a2a', cost: 160 },
+  { id: 'crescent', en: 'Night Crescent', tr: 'Gece Hilali', tint: '#9aa6ff', glow: '#b8c4ff', aura: 'stars', cost: 300 },
+  { id: 'crystal', en: 'Ice Crystal', tr: 'Buz Kristali', tint: '#c6f1ff', glow: '#7fd8ff', aura: 'frost', cost: 400 },
+  { id: 'emerald', en: 'Emerald Warden', tr: 'Zümrüt Muhafız', tint: '#a8f0b8', glow: '#2fe08a', aura: 'leaf', cost: 500 },
+  { id: 'phoenix', en: 'Phoenix Fire', tr: 'Anka Ateşi', tint: '#ffb98a', glow: '#ff6a2a', aura: 'flame', cost: 600 },
+  { id: 'ocean', en: 'Deep Ocean', tr: 'Derin Okyanus', tint: '#8ae4ec', glow: '#1fb8d0', aura: 'bubble', cost: 650 },
+  { id: 'sakura', en: 'Sakura Bloom', tr: 'Sakura Çiçeği', tint: '#ffcfe4', glow: '#ff7ab8', aura: 'petal', cost: 700 },
+  { id: 'shadow', en: 'Shadow Assassin', tr: 'Gölge Suikastçı', tint: '#7a6a9a', glow: '#a86bff', aura: 'void', cost: 800 },
+  { id: 'storm', en: 'Storm Lord', tr: 'Fırtına Lordu', tint: '#b4cfff', glow: '#5f8cff', aura: 'spark', cost: 900 },
+  { id: 'bloodmoon', en: 'Blood Moon', tr: 'Kan Ayı', tint: '#ff8a8a', glow: '#ff2a3a', aura: 'flame', cost: 1000 },
+  { id: 'golden', en: 'Golden Emperor', tr: 'Altın İmparator', tint: '#ffe39a', glow: '#ffc23d', aura: 'gold', cost: 1200 },
+  { id: 'obsidian', en: 'Obsidian Lava', tr: 'Obsidyen Lav', tint: '#5a5560', glow: '#ff5a1f', aura: 'ember', cost: 1500 },
+  { id: 'celestial', en: 'Celestial', tr: 'Göksel', tint: '#f6f2ff', glow: '#ffffff', aura: 'stars', cost: 2000 },
+  { id: 'dragonscale', en: 'Dragon Scale', tr: 'Ejder Pulu', tint: '#ffb6a6', glow: '#ff3d6e', aura: 'ember', cost: 2500 },
+  { id: 'voidwalker', en: 'Voidwalker', tr: 'Boşluk Yürüyücü', tint: '#8a6ac0', glow: '#c08bff', aura: 'void', cost: 3000 },
+  { id: 'prism', en: 'Prism Legend', tr: 'Prizma Efsanesi', tint: '#ffffff', glow: '#ff7ad9', aura: 'prism', rainbow: true, cost: 5000 },
 ];
+// Wings: cosmetic, any level. style = feather | bat | fairy | shard
+export const WINGS = [
+  { id: 'none', en: 'No wings', tr: 'Kanatsız', cost: 0 },
+  { id: 'fairy', en: 'Fairy Wings', tr: 'Peri Kanatları', style: 'fairy', c1: '#ffb8ec', c2: '#7fe8ff', cost: 1200 },
+  { id: 'angel', en: 'Angel Wings', tr: 'Melek Kanatları', style: 'feather', c1: '#ffffff', c2: '#ffe08a', cost: 1500 },
+  { id: 'demon', en: 'Demon Wings', tr: 'İblis Kanatları', style: 'bat', c1: '#3a1018', c2: '#ff3040', cost: 1800 },
+  { id: 'crystal', en: 'Crystal Wings', tr: 'Kristal Kanatlar', style: 'shard', c1: '#d8f6ff', c2: '#5fc8ff', cost: 2000 },
+  { id: 'dragon', en: 'Dragon Wings', tr: 'Ejder Kanatları', style: 'bat', c1: '#7a1020', c2: '#ffc23d', cost: 2500 },
+  { id: 'phoenix', en: 'Phoenix Wings', tr: 'Anka Kanatları', style: 'feather', c1: '#ffcf5a', c2: '#ff3a1a', cost: 3000 },
+  { id: 'void', en: 'Void Wings', tr: 'Boşluk Kanatları', style: 'shard', c1: '#2a1648', c2: '#c08bff', cost: 3500 },
+];
+// Special weapons: mythic, always scale to your level, unique glow.
+export const SPECIALS = [
+  { id: 'moonlight', en: 'Moonlight', tr: 'Ay Işığı', color: '#b8c4ff', variant: 1, atk: 1.18, crit: 0.04, cost: 800 },
+  { id: 'glacier', en: 'Glacier Heart', tr: 'Buzul Kalbi', color: '#7fd8ff', variant: 2, atk: 1.25, crit: 0.05, cost: 1200 },
+  { id: 'stormcaller', en: 'Stormcaller', tr: 'Fırtına Çağıran', color: '#6f9cff', variant: 1, atk: 1.3, aspd: 0.08, cost: 1600 },
+  { id: 'phoenix', en: 'Phoenix Plume', tr: 'Anka Tüyü', color: '#ff7a2a', variant: 2, atk: 1.38, lifesteal: 0.03, cost: 2200 },
+  { id: 'dragonfang', en: 'Dragonfang', tr: 'Ejderha Dişi', color: '#ff3d6e', variant: 3, atk: 1.5, crit: 0.06, cost: 3000 },
+  { id: 'sunbreaker', en: 'Sunbreaker', tr: 'Güneş Kıran', color: '#ffd23f', variant: 3, atk: 1.62, crit: 0.05, aspd: 0.05, cost: 4000 },
+  { id: 'voideater', en: 'Voideater', tr: 'Boşluk Yiyen', color: '#b06bff', variant: 3, atk: 1.75, lifesteal: 0.05, cost: 5000 },
+  { id: 'doom', en: 'Doombringer', tr: 'Kıyamet', color: '#ff2a2a', variant: 3, atk: 2.0, crit: 0.08, lifesteal: 0.04, cost: 7500 },
+];
+// Boosts and packs
+export const BOOSTS = [
+  { id: 'exp2', en: '2× EXP · 30 min', tr: '2× EXP · 30 dk', icon: '📜', boost: 'exp', mins: 30, cost: 200 },
+  { id: 'gold2', en: '2× Gold · 30 min', tr: '2× Altın · 30 dk', icon: '💰', boost: 'gold', mins: 30, cost: 150 },
+  { id: 'luck', en: 'Forge Luck · 30 min', tr: 'Döküm Şansı · 30 dk', icon: '🍀', boost: 'luck', mins: 30, cost: 250 },
+  { id: 'hammers', en: '+50 Hammers', tr: '+50 Çekiç', icon: '🔨', give: { hammers: 50 }, cost: 100 },
+  { id: 'goldpack', en: 'Gold chest', tr: 'Altın sandığı', icon: '🪙', give: { goldLv: 2500 }, cost: 120 },
+  { id: 'ironpack', en: '+600 Iron', tr: '+600 Demir', icon: '⛓', give: { iron: 600 }, cost: 100 },
+  { id: 'orepack', en: '+120 Ore', tr: '+120 Cevher', icon: '💎', give: { ore: 120 }, cost: 150 },
+];
+// Unique monsters (Silkroad-style): roam the map, announced to everyone.
+export const UNIQUES = {
+  vale: [['Skeleton_Warrior', 'Meadow Butcher', 'Çayır Kasabı', 5, '#ff7a3a'], ['Skeleton_Mage', 'Bone Shepherd', 'Kemik Çoban', 9, '#7affc8'], ['Skeleton_Rogue', 'Crimson Claw', 'Kızıl Pençe', 13, '#ff3a5a'], ['Skeleton_Minion', 'Grave Lord Uruk', 'Mezar Lordu Uruk', 17, '#ffd23f']],
+  jade: [['Skeleton_Mage', 'Jade Phantom', 'Yeşim Hayalet', 4, '#3effa0'], ['Skeleton_Rogue', 'Thorn Queen', 'Diken Kraliçe', 8, '#9aff3a'], ['Skeleton_Warrior', 'Forest Devourer', 'Orman Yiyen', 13, '#ffb03a'], ['Skeleton_Minion', 'Old Rootfather', 'Kökçü Baba', 17, '#c8ff6a']],
+  frost: [['Skeleton_Warrior', 'Frost Giant', 'Ayaz Devi', 4, '#9fe3ff'], ['Skeleton_Mage', 'Snow Witch', 'Kar Cadısı', 8, '#e8f6ff'], ['Skeleton_Rogue', 'Wolf Lord', 'Kurt Lordu', 13, '#7fb8ff'], ['Skeleton_Minion', 'Frozen King Yorr', 'Donmuş Kral Yorr', 17, '#5fd0ff']],
+  ember: [['Skeleton_Warrior', 'Lava Titan', 'Lav Titanı', 4, '#ff5a1f'], ['Skeleton_Mage', 'Flame Queen Seyra', 'Alev Kraliçe Seyra', 8, '#ffb03a'], ['Skeleton_Rogue', 'Ash Executioner', 'Kül Cellat', 13, '#ff3a2a'], ['Skeleton_Minion', 'Cinder Drake', 'Kül Ejderi', 17, '#ff7a1a']],
+  sun: [['Skeleton_Warrior', 'Sand Pharaoh', 'Kum Firavunu', 4, '#ffd23f'], ['Skeleton_Rogue', 'Scorpion King', 'Akrep Kral', 8, '#ffae2b'], ['Skeleton_Mage', 'Oracle of the Sun', 'Güneş Kahini', 13, '#fff1a0'], ['Skeleton_Minion', 'Mirage Wraith', 'Serap Hayaleti', 17, '#ffe08a']],
+  shadow: [['Skeleton_Warrior', 'Midnight Lord', 'Gece Yarısı Lordu', 4, '#a86bff'], ['Skeleton_Rogue', 'Soul Reaper', 'Ruh Biçen', 8, '#ff4dd2'], ['Skeleton_Mage', 'Mother of the Void', 'Boşluk Anası', 13, '#c08bff'], ['Skeleton_Minion', 'Eternal Shade', 'Ebedi Gölge', 17, '#7a5aff']],
+};
+export const PLAYER_NAMES = ['DemirYumruk', 'KaraŞimşek', 'BozKurt42', 'GeceKuşu', 'Ejderhan', 'ZümrütOkçu', 'SessizRüzgar', 'KorUstası', 'Selin_Ok', 'Tengri', 'AyYıldız', 'KılıçBey', 'Asena', 'FırtınaKız', 'Shadowfox', 'IronMaiden', 'Valkyr', 'Mert_TR', 'Elif.ok', 'Alparslan', 'ToprakAna', 'Kaan99', 'DarkMage', 'Yasemin', 'Kuzgun'];
+
 
 export const DAILY = [
   { id: 'slay', en: 'Slay 40 monsters', tr: '40 canavar avla', goal: 40, stat: 'kills', reward: { gold: 600, diamonds: 5 } },
@@ -215,6 +288,7 @@ export const DAILY = [
   { id: 'skills', en: 'Cast 30 skills', tr: '30 yetenek kullan', goal: 30, stat: 'casts', reward: { gold: 500 } },
   { id: 'chest', en: 'Open 2 chests', tr: '2 sandık aç', goal: 2, stat: 'chests', reward: { ore: 30, diamonds: 3 } },
   { id: 'upgrade', en: 'Upgrade gear 5 times', tr: '5 kez ekipman geliştir', goal: 5, stat: 'upgrades', reward: { iron: 80 } },
+  { id: 'unique', en: 'Slay a unique monster', tr: 'Bir özel canavar öldür', goal: 1, stat: 'uniques', reward: { diamonds: 50, gold: 2000 } },
 ];
 export const MAIN_QUESTS = [
   { en: 'Reach level 3', tr: '3. seviyeye ulaş', type: 'level', goal: 3, reward: { gold: 300, hammers: 10 } },

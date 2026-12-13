@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildCharacter, CLIPS, prop, fox } from './assets.js';
-import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES } from './data.js';
+import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, heroLook } from './data.js';
 import * as G from './state.js';
 import { VFX, TEX } from './vfx.js';
 import { sfx } from './audio.js';
 import { foliage, Ambient, campfire, pond, skyMaterial } from './scenery.js';
 
-const HALF = 75; // playable half-size
+export const HALF = 115; // playable half-size
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -271,21 +271,31 @@ export class World {
     pm.dispose();
     // path & layout
     const ctrl = [];
-    for (let i = 0; i <= 7; i++) { const z = HALF - 6 - (i / 7) * (HALF * 2 - 22); ctrl.push(new THREE.Vector3(i === 0 || i === 7 ? 0 : (R() - 0.5) * 70, 0, z)); }
+    for (let i = 0; i <= 9; i++) { const z = HALF - 6 - (i / 9) * (HALF * 2 - 22); ctrl.push(new THREE.Vector3(i === 0 || i === 9 ? 0 : (R() - 0.5) * HALF * 1.15, 0, z)); }
     const curve = new THREE.CatmullRomCurve3(ctrl);
-    this.pathPts = curve.getSpacedPoints(120);
+    this.pathPts = curve.getSpacedPoints(180);
     this.entrance = this.pathPts[2].clone();
     this.arena = this.pathPts[this.pathPts.length - 1].clone();
     // camps
     const camps = [];
-    const NC = 11;
+    const NC = 16;
     for (let i = 0; i < NC; i++) {
       const t = 0.1 + (i / (NC - 1)) * 0.78;
       const p = curve.getPointAt(t);
       const tan = curve.getTangentAt(t);
       const side = i % 2 ? 1 : -1;
-      const off = 9 + R() * 10;
+      const off = 10 + R() * 14;
       camps.push({ x: p.x - tan.z * off * side, z: p.z + tan.x * off * side, t });
+    }
+    // wild camps out in the open land, levelled by the nearest stretch of road
+    for (let tries = 0, n = 0; n < 9 && tries < 400; tries++) {
+      const x = (R() * 2 - 1) * (HALF - 16), z = (R() * 2 - 1) * (HALF - 16);
+      let bi = 0, bd = 1e9;
+      this.pathPts.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = i; } });
+      if (bd < 26 * 26 || camps.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < 28 * 28)) continue;
+      if (z > this.entrance.z - 20 && Math.abs(x - this.entrance.x) < 30) continue;
+      camps.push({ x, z, t: Math.min(0.88, Math.max(0.1, bi / (this.pathPts.length - 1))), wild: true });
+      n++;
     }
     this.camps = camps;
     // ground
@@ -339,8 +349,8 @@ export class World {
     };
     const tint = region.id === 'frost' ? '#e8f4ff' : null;
     // border ring
-    for (let i = 0; i < 64; i++) {
-      const a = (i / 64) * Math.PI * 2;
+    for (let i = 0; i < 104; i++) {
+      const a = (i / 104) * Math.PI * 2;
       const r = HALF + 6 + R() * 10;
       const x = Math.cos(a) * r * 1.05, z = Math.sin(a) * r * 1.05;
       if (Math.abs(x) < 14 && z > 0) continue; // entrance gap (south)
@@ -348,7 +358,7 @@ export class World {
       place(R() < 0.55 ? big : pr.trees[i % pr.trees.length], x, z, 1.1 + R() * 0.6);
     }
     // trees
-    const nTrees = region.id === 'jade' ? 190 : region.id === 'sun' ? 60 : region.id === 'ember' ? 70 : 130;
+    const nTrees = (region.id === 'jade' ? 190 : region.id === 'sun' ? 60 : region.id === 'ember' ? 70 : 130) * 2.3;
     for (let i = 0; i < nTrees; i++) {
       const x = (R() * 2 - 1) * (HALF - 3), z = (R() * 2 - 1) * (HALF - 3);
       if (nearPath(x, z, 6) || nearCamp(x, z, 10)) continue;
@@ -356,7 +366,7 @@ export class World {
       const s = 0.8 + R() * 0.5;
       place(n, x, z, s, undefined, n.includes('trees_') ? 2.6 : 1.1);
     }
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 110; i++) {
       const x = (R() * 2 - 1) * (HALF - 3), z = (R() * 2 - 1) * (HALF - 3);
       if (nearPath(x, z, 5) || nearCamp(x, z, 7)) continue;
       const inner = pr.rocks.filter((r) => !r.startsWith('mountain'));
@@ -386,11 +396,17 @@ export class World {
       place(region.id === 'shadow' ? 'lantern_standing' : 'pillar_decorated', this.entrance.x + sx * 5.5, this.entrance.z + 4, region.id === 'shadow' ? 1.6 : 1.1, 0, 0.8);
       place('torch_lit', this.entrance.x + sx * 4.2, this.entrance.z + 3, 1.3, 0);
     }
-    if (tint) props.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set(tint); } });
-    const merged = mergeStatic(props);
-    group.add(merged);
+    if (tint) { const tm = new Map(); props.traverse((o) => { if (o.isMesh) { if (!tm.has(o.material)) { const c = o.material.clone(); c.color.set(tint); tm.set(o.material, c); } o.material = tm.get(o.material); } }); }
+    // merge props per map tile so the camera only draws the tiles it can see
+    const tiles = new Map(), TS = 46;
+    for (const c of [...props.children]) {
+      const k = Math.floor((c.position.x + HALF + 40) / TS) + ',' + Math.floor((c.position.z + HALF + 40) / TS);
+      if (!tiles.has(k)) tiles.set(k, new THREE.Group());
+      tiles.get(k).add(c);
+    }
+    for (const tg of tiles.values()) group.add(mergeStatic(tg));
     // ponds
-    const pondCount = { vale: 2, jade: 3, frost: 2 }[region.id] || 0;
+    const pondCount = { vale: 4, jade: 5, frost: 3 }[region.id] || 0;
     for (let i = 0, tries = 0; i < pondCount && tries < 60; tries++) {
       const x = (R() * 2 - 1) * (HALF - 14), z = (R() * 2 - 1) * (HALF - 14), r = 4 + R() * 4;
       if (nearPath(x, z, r + 5) || nearCamp(x, z, r + 10) || this.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2)) continue;
@@ -409,7 +425,7 @@ export class World {
       shadow: { kind: 'dead', colors: ['#5a4a7a', '#6a5a8a', '#4a3d66'], count: 1000 },
     }[region.id];
     if (FOL) {
-      const q = G.st().quality === 'low' ? 0.4 : 1;
+      const q = (G.st().quality === 'low' ? 0.4 : 1) * 1.8;
       group.add(foliage({ count: Math.round(FOL.count * q), area: HALF - 2, avoid, kind: FOL.kind, colors: FOL.colors, time: this.timeU, flowers: Math.round((FOL.flowers || 0) * q), R }));
     }
     // campfires in camps
@@ -420,8 +436,8 @@ export class World {
     this.ambient = new Ambient(this.scene, { vale: 'pollen', jade: 'fireflies', frost: 'snow', ember: 'embers', sun: 'dust', shadow: 'wisps' }[region.id]);
 
     // chests
-    for (let i = 0; i < 6; i++) {
-      const cp = camps[1 + Math.floor((i / 6) * (camps.length - 1))];
+    for (let i = 0; i < 10; i++) {
+      const cp = camps[1 + Math.floor((i / 10) * (camps.length - 1))];
       const x = cp.x + 4, z = cp.z - 3;
       const gold = i % 3 === 2;
       const o = prop('dungeon', gold ? 'chest_gold' : 'chest');
@@ -439,44 +455,67 @@ export class World {
       const count = 4;
       for (let k = 0; k < count; k++) {
         const variant = region.mobs[(ci + k) % region.mobs.length];
-        const kind = k === 0 && ci % 3 === 2 ? 'elite' : 'normal';
+        const kind = k === 0 && ci % 2 === 1 ? 'elite' : 'normal';
         const a = (k / count) * Math.PI * 2 + R();
         const home = new THREE.Vector3(cp.x + Math.cos(a) * 3.5, 0, cp.z + Math.sin(a) * 3.5);
         this.spawnMob(variant, Math.max(region.min, Math.round(lvl0 + (ci ? (R() - 0.5) * 2 : 0))), kind, home);
       }
     });
     this.spawnMob(region.boss, region.max, 'boss', this.arena.clone());
+    // unique monsters: two are out at once, the rest show up over time
+    this.uniques = (UNIQUES[region.id] || []).map((u, i) => ({ def: u, mob: null, at: this.t + (i < 2 ? 1 + i * 4 : 50 + i * 45 + Math.random() * 60) }));
     // place hero
     this.respawnHero(true);
     this.emit('region', region);
   }
 
-  spawnMob(variant, lvl, kind, home) {
+  spawnUnique(slot) {
+    const [model, en, tr, off, color] = slot.def;
+    const R = Math.random;
+    let home = null;
+    for (let i = 0; i < 40 && !home; i++) {
+      const x = (R() * 2 - 1) * (HALF - 20), z = (R() * 2 - 1) * (HALF - 20);
+      if ((x - this.entrance.x) ** 2 + (z - this.entrance.z) ** 2 < 45 * 45) continue;
+      if (this.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 2) ** 2)) continue;
+      home = new THREE.Vector3(x, 0, z);
+    }
+    home ||= this.camps[this.camps.length - 1] ? new THREE.Vector3(this.camps[this.camps.length - 1].x, 0, this.camps[this.camps.length - 1].z) : this.arena.clone();
+    const m = this.spawnMob([model, en, tr], this.region.min + off, 'unique', home, color);
+    m.slot = slot; slot.mob = m;
+    this.vfx.pillar(home, color, 14, 1.4, 1.6);
+    this.emit('notice', { kind: 'spawn', name: m.name, region: this.region, color });
+  }
+  spawnMob(variant, lvl, kind, home, uColor = null) {
     const [model, en, tr] = variant;
     const gear = MOB_GEAR[model];
     const attach = [];
     if (gear.r) attach.push({ bone: 'handslot.r', pack: 'skelgear', name: gear.r });
     if (gear.l) attach.push({ bone: 'handslot.l', pack: 'skelgear', name: gear.l });
     if (kind === 'boss') attach.push({ bone: 'handslot.l', pack: 'skelgear', name: 'Skeleton_Shield_Large_A' });
+    if (kind === 'unique' && !gear.l && !MOB_GEAR[model].ranged) attach.push({ bone: 'handslot.l', pack: 'skelgear', name: 'Skeleton_Shield_Large_A' });
     const obj = buildCharacter(model, { attach });
-    const sc = kind === 'boss' ? 1.9 : kind === 'elite' ? 1.3 : 1;
+    const sc = kind === 'boss' ? 1.9 : kind === 'unique' ? 1.65 : kind === 'elite' ? 1.3 : 1;
     obj.scale.setScalar(sc);
-    const glow = new THREE.Color(this.region.glow);
+    const glow = new THREE.Color(uColor || this.region.glow);
     for (const m of obj.userData.meshes) {
       if (m.material.name !== 'Glow') {
-        m.material.color.set(this.region.tint);
-        if (kind !== 'normal') { m.material.emissive = glow.clone(); m.material.emissiveIntensity = kind === 'boss' ? 0.22 : 0.14; }
-      } else { m.material.color.set(this.region.glow); }
+        m.material.color.set(uColor ? new THREE.Color(this.region.tint).lerp(new THREE.Color(uColor), 0.55) : this.region.tint);
+        if (kind !== 'normal') { m.material.emissive = glow.clone(); m.material.emissiveIntensity = kind === 'unique' ? 0.3 : kind === 'boss' ? 0.22 : 0.14; }
+      } else { m.material.color.set(uColor || this.region.glow); }
     }
     const st = G.monsterStats(lvl, kind);
     const mob = {
       name: { en, tr }, model, kind, lvl, obj, actor: new Actor(obj), pos: home.clone(), home: home.clone(), yaw: Math.random() * 6,
       hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, state: 'idle', aggro: false, atkT: 1 + Math.random(), deadT: 0, respawnT: 0,
-      ranged: gear.ranged || 0, magic: !!gear.magic, wanderT: Math.random() * 4, wanderTo: null, height: 2.1 * sc, radius: 0.55 * sc, flash: 0, scale: sc,
+      ranged: gear.ranged || 0, magic: !!gear.magic, wanderT: Math.random() * 4, wanderTo: null, height: 2.1 * sc, radius: 0.55 * sc, flash: 0, scale: sc, glow,
     };
-    if (kind === 'boss') {
-      const ring = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: TEX.rune, color: this.region.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    if (kind === 'boss' || kind === 'unique') {
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(kind === 'unique' ? 3.6 : 5, kind === 'unique' ? 3.6 : 5), new THREE.MeshBasicMaterial({ map: TEX.rune, color: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; obj.add(ring); mob.ring = ring;
+    }
+    if (kind === 'unique') {
+      const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: glow, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+      aura.scale.set(2.2, 3.2, 1); aura.position.y = 1.1; obj.add(aura); mob.aura = aura;
     }
     obj.add(blob(1.5));
     obj.position.copy(mob.pos);
@@ -496,8 +535,9 @@ export class World {
     const variant = w ? w.variant : 0;
     const show = d.weapons[variant].main;
     const old = this.hero;
-    const obj = buildCharacter(d.model, { hideable: d.hide, show });
+    const obj = buildCharacter(d.model, { ...heroLook(d), show });
     const skin = SKINS.find((s) => s.id === h.skin);
+    const wingDef = WINGS.find((x) => x.id === h.wing && x.id !== 'none');
     const stage = G.evolutionStage();
     for (const m of obj.userData.meshes) {
       if (skin && skin.tint) m.material.color.set(skin.tint);
@@ -519,7 +559,7 @@ export class World {
         p.scale.setScalar(0.45); p.position.set(sx * 0.42, 0.35, 0); chest.add(p);
       }
     }
-    if (stage >= 3 && chest) {
+    if (stage >= 3 && chest && !wingDef) {
       const wingTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 128, 256); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(10, 240); g.bezierCurveTo(0, 120, 40, 20, 125, 5); g.bezierCurveTo(90, 80, 110, 160, 10, 240); g.fill(); for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.moveTo(14, 236); g.quadraticCurveTo(40 + i * 12, 120, 110 - i * 12, 20 + i * 30); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       for (const sx of [-1, 1]) {
         const wing = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.5), new THREE.MeshBasicMaterial({ map: wingTex, color: col.clone().lerp(new THREE.Color('#ffffff'), 0.35), transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }));
@@ -535,8 +575,38 @@ export class World {
       crown.rotation.x = Math.PI / 2; crown.position.set(0, 1.05, 0); crown.rotation.set(0, 0, 0); crown.position.set(0, 0.95, 0);
       head.add(crown);
     }
-    // weapon glow (series)
-    if (w && w.rarity >= 3) {
+    if (wingDef && chest) {
+      const tex = wingTexture(wingDef);
+      for (const sx of [-1, 1]) {
+        const big = wingDef.style === 'fairy' ? [1.6, 2.3] : [1.9, 3.1];
+        const geo = new THREE.PlaneGeometry(big[0], big[1]); geo.translate(big[0] / 2, big[1] * 0.45, 0);
+        const wing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: wingDef.style === 'shard' || wingDef.id === 'phoenix' ? THREE.AdditiveBlending : THREE.NormalBlending }));
+        wing.position.set(sx * 0.12, 0.35, -0.38); wing.rotation.set(0, sx * 0.55, sx * -0.12); wing.scale.x = sx;
+        chest.add(wing); (adorn.userData.wings ||= []).push(wing);
+      }
+    }
+    // skin aura: a few glowing motes around the hero
+    if (skin && skin.aura) {
+      const motes = [];
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(skin.glow), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        sp.userData = { ph: (i / n) * Math.PI * 2, sp: 0.6 + Math.random() * 0.8, r: 0.55 + Math.random() * 0.45, y: Math.random() * 2 };
+        adorn.add(sp); motes.push(sp);
+      }
+      adorn.userData.motes = motes; adorn.userData.auraKind = skin.aura;
+    }
+    if (skin && skin.rainbow) adorn.userData.rainbow = obj.userData.meshes;
+    // weapon glow (series / special)
+    const spec = G.specialDef(w);
+    if (spec) {
+      const hand = obj.getObjectByName('handslotr') || obj.getObjectByName('handr');
+      if (hand) {
+        const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(spec.color), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        gl.scale.setScalar(1.5); gl.position.set(0, 0.55, 0); hand.add(gl); adorn.userData.wglow = gl;
+        for (let i = 0; i < 2; i++) { const s2 = gl.clone(); s2.material = gl.material.clone(); s2.scale.setScalar(0.5); s2.position.set(0, 0.2 + i * 0.6, 0); hand.add(s2); }
+      }
+    } else if (w && w.rarity >= 3) {
       const hand = obj.getObjectByName('handslotr') || obj.getObjectByName('handr');
       if (hand) { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(SERIES[w.series].color), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(0.9); gl.position.set(0, 0.5, 0); hand.add(gl); }
     }
@@ -681,12 +751,8 @@ export class World {
     if (!h) return;
     h.auto = !h.auto;
     h.anchor = h.auto ? h.pos.clone() : null;
-    if (h.auto && !this.findTarget(99, G.st().autoRange, h.anchor)) {
-      // nothing in range: hunt around the nearest suitable monster instead
-      const m = this.findTarget(3) || this.findTarget();
-      if (m) h.anchor = m.home.clone();
-    }
-    if (h.auto) { this.vfx.ring(h.pos, '#ffd23f', G.st().autoRange, 0.8); }
+    h.roamTo = null;
+    if (h.auto) { h.moveTo = null; this.vfx.ring(h.pos, '#ffd23f', Math.min(30, G.st().autoRange), 0.8); }
     this.emit('auto', h.auto);
   }
   cancelAuto() { if (this.hero && this.hero.auto) { this.hero.auto = false; this.hero.anchor = null; this.emit('auto', false); } }
@@ -701,6 +767,20 @@ export class World {
     }
     return best;
   }
+  // auto-hunt: nearest sensible monster to the hero inside the hunting circle
+  autoPick() {
+    const h = this.hero, S = G.st(), R = S.autoRange;
+    let best = null, bd = Infinity;
+    for (const m of this.mobs) {
+      if (m.state === 'dead' || !h.anchor) continue;
+      if ((m.pos.x - h.anchor.x) ** 2 + (m.pos.z - h.anchor.z) ** 2 > R * R) continue;
+      const fighting = m.aggro && m.pos.distanceTo(h.pos) < 10;
+      if (!fighting && m.lvl > S.level + ((m.kind === 'unique' || m.kind === 'boss') ? 3 : 7)) continue;
+      const d = (m.pos.x - h.pos.x) ** 2 + (m.pos.z - h.pos.z) ** 2 - (fighting ? 400 : 0);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
   goFindTarget() {
     const m = this.findTarget(3) || this.findTarget();
     if (m) { this.cancelAuto(); this.setTarget(m); }
@@ -711,9 +791,11 @@ export class World {
   damage(mob, mult, opts = {}) {
     if (!mob || mob.state === 'dead') return 0;
     const h = this.hero, s = h.stats;
+    const gap = G.levelGap(mob.lvl);
+    if (Math.random() < gap.miss) { mob.aggro = true; this.number(mob, 0, '#c9c9d6', false, 'MISS'); return 0; }
     const crit = Math.random() < s.crit;
     const red = mob.def / (mob.def + 40 + 8 * mob.lvl);
-    let dmg = s.atk * mult * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1) * (1 - red);
+    let dmg = s.atk * mult * gap.dealt * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1) * (1 - red);
     dmg = Math.max(1, Math.round(dmg));
     mob.hp -= dmg;
     mob.flash = 0.12;
@@ -722,7 +804,7 @@ export class World {
     this.number(mob, dmg, crit ? '#ffd23f' : opts.color || '#ffffff', crit);
     if (!opts.silent) sfx(crit ? 'crit' : 'hit');
     if (mob.hp <= 0) this.kill(mob);
-    else if (mob.state !== 'attack' && mob.actor.curName !== 'Hit_A' && Math.random() < 0.35 && mob.kind === 'normal') { mob.actor.play('Hit_A', { once: true, fade: 0.05 }); mob.hitT = 0.35; }
+    else if (mob.state !== 'attack' && mob.actor.curName !== 'Hit_A' && Math.random() < 0.35 && mob.kind === 'normal' && mob.obj.visible) { mob.actor.play('Hit_A', { once: true, fade: 0.05 }); mob.hitT = 0.35; }
     return dmg;
   }
   number(ent, value, color, big = false, text = null) {
@@ -730,11 +812,12 @@ export class World {
   }
   kill(mob) {
     const S = G.st();
-    mob.state = 'dead'; mob.deadT = 0; mob.respawnT = mob.kind === 'boss' ? 90 : 14;
+    mob.state = 'dead'; mob.deadT = 0; mob.respawnT = mob.kind === 'boss' ? 90 : mob.kind === 'unique' ? 1e9 : 14;
     mob.actor.play(Math.random() < 0.5 ? 'Death_A' : 'Death_B', { once: true });
     if (this.hero.target === mob) { this.hero.target = null; this.emit('target', null); }
-    const exp = G.monsterExp(mob.lvl, mob.kind);
-    const gold = G.monsterGold(mob.lvl, mob.kind);
+    const gap = G.levelGap(mob.lvl);
+    const exp = G.monsterExp(mob.lvl, mob.kind) * gap.exp * (G.boostOn('exp') ? 2 : 1);
+    const gold = Math.round(G.monsterGold(mob.lvl, mob.kind) * (G.boostOn('gold') ? 2 : 1));
     const lvBefore = S.level;
     G.addExp(exp);
     S.gold += gold;
@@ -744,8 +827,22 @@ export class World {
     const loot = [];
     if (Math.random() < (mob.kind === 'normal' ? 0.18 : 1)) { S.hammers = Math.min(G.hammerCap() + 60, S.hammers + (mob.kind === 'boss' ? 10 : mob.kind === 'elite' ? 2 : 1)); loot.push('hammer'); }
     if (mob.kind !== 'normal') { S.iron += 5 + mob.lvl; loot.push('iron'); }
+    if (mob.kind === 'unique') {
+      const ri = REGIONS.indexOf(this.region);
+      const dia = 20 + ri * 12 + Math.floor(Math.random() * 25);
+      S.diamonds += dia; loot.push('diamond'); S.uniqueKills = (S.uniqueKills || 0) + 1; G.dailyAdd('uniques');
+      S.bag.push(G.makeItem(S.hero, { minRarity: 4, ilvl: mob.lvl + 2 })); loot.push('item');
+      const charms = CHARMS.filter((c) => c.region === this.region.id);
+      if (Math.random() < 0.5) { const c = charms[Math.floor(Math.random() * charms.length)]; G.addCharm(c.id); this.emit('charm', c); }
+      this.number(mob, 0, '#7fe3ff', true, `+${dia} 💎`);
+      if (mob.slot) { mob.slot.mob = null; mob.slot.at = this.t + 200 + Math.random() * 160; }
+      this.vfx.pillar(mob.pos, mob.glow.getStyle(), 16, 1.2, 2);
+      this.emit('notice', { kind: 'kill', name: mob.name, player: G.playerName(), color: mob.glow.getStyle() });
+    }
+    if (mob.kind === 'elite' && Math.random() < 0.08) { S.diamonds += 1 + Math.floor(Math.random() * 2); loot.push('diamond'); }
     if (mob.kind === 'boss') {
-      S.diamonds += 3; loot.push('diamond');
+      S.diamonds += 15; loot.push('diamond');
+      this.emit('notice', { kind: 'kill', name: mob.name, player: G.playerName(), color: this.region.glow });
       const first = !S.bossKilled[this.region.id];
       S.bossKilled[this.region.id] = true; S.stats.bosses++;
       const it = G.makeItem(S.hero, { minRarity: 3, ilvl: mob.lvl });
@@ -757,7 +854,7 @@ export class World {
       const c = charms[Math.floor(Math.random() * charms.length)]; G.addCharm(c.id); this.emit('charm', c);
     }
     this.number(mob, 0, '#ffd23f', false, `+${gold}g  +${exp < 10 ? exp.toFixed(1) : Math.round(exp)} XP`);
-    this.vfx.burst(mob.pos.clone().setY(1), this.region.glow, mob.kind === 'boss' ? 30 : 10, 0.5, 4, 3);
+    this.vfx.burst(mob.pos.clone().setY(1), mob.glow ? mob.glow.getStyle() : this.region.glow, mob.kind === 'boss' || mob.kind === 'unique' ? 30 : 10, 0.5, 4, 3);
     if (loot.includes('hammer')) this.number(mob, 0, '#9fe3ff', false, mob.kind === 'boss' ? '🔨 +10' : '🔨 +1');
     sfx('kill');
     this.emit('kill', mob, loot);
@@ -789,16 +886,17 @@ export class World {
     if (h.dead) return;
     const s = h.stats;
     const red = s.def / (s.def + 50 + 10 * mob.lvl);
-    let dmg = mob.atk * mult * (0.85 + Math.random() * 0.3) * (1 - red);
+    let dmg = mob.atk * mult * G.levelGap(mob.lvl).taken * (0.85 + Math.random() * 0.3) * (1 - red);
     const pet = G.activePet();
     if (pet && pet.def.perk === 'guard') dmg *= 0.88;
-    if (h.def.id === 'garrick' && Math.random() < 0.12) { dmg *= 0.3; this.number(h, 0, '#9fe3ff', false, 'BLOCK'); }
+    if (h.def.kit === 'garrick' && Math.random() < 0.12) { dmg *= 0.3; this.number(h, 0, '#9fe3ff', false, 'BLOCK'); }
     dmg = Math.max(1, Math.round(dmg));
     if (h.shield > 0) { const a = Math.min(h.shield, dmg); h.shield -= a; dmg -= a; if (a) this.number(h, a, '#7fd8ff'); }
     if (dmg <= 0) return;
     h.hp -= dmg; h.lastHit = this.t;
     this.number(h, dmg, '#ff5a5a');
     if (!h.target && !h.moveTo && !h.auto) this.setTarget(mob); // fight back
+    else if (h.auto && (!h.target || h.target.state === 'dead' || h.target.pos.distanceTo(h.pos) > 9)) { h.moveTo = null; this.setTarget(mob); }
     if (h.hp <= 0) this.heroDie();
   }
   heroDie() {
@@ -828,7 +926,7 @@ export class World {
     h.castLock = this.t + 0.45;
     G.st().stats.casts++; G.dailyAdd('casts');
     if (tgt) h.yaw = Math.atan2(tgt.pos.x - h.pos.x, tgt.pos.z - h.pos.z);
-    const anim = h.def.melee ? (sk.kind === 'nova' || sk.kind === 'meteor' ? 'Spellcast_Raise' : h.is2H ? '2H_Melee_Attack_Spin' : '1H_Melee_Attack_Jump_Chop') : sk.kind === 'buff' || sk.kind === 'heal' || sk.kind === 'shield' ? 'Spellcast_Raise' : h.def.id === 'lyra' ? (h.is2H ? '2H_Ranged_Shoot' : '1H_Ranged_Shoot') : 'Spellcast_Long';
+    const anim = h.def.melee ? (sk.kind === 'nova' || sk.kind === 'meteor' ? 'Spellcast_Raise' : h.is2H ? '2H_Melee_Attack_Spin' : '1H_Melee_Attack_Jump_Chop') : sk.kind === 'buff' || sk.kind === 'heal' || sk.kind === 'shield' ? 'Spellcast_Raise' : h.def.kit === 'lyra' ? (h.is2H ? '2H_Ranged_Shoot' : '1H_Ranged_Shoot') : 'Spellcast_Long';
     h.actor.play(anim, { once: true, speed: 1.4 });
     h.atkT = Math.max(h.atkT, 0.6);
     sfx('cast');
@@ -929,10 +1027,24 @@ export class World {
     // regen out of combat
     if (this.t - h.lastHit > 3) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.stats.regen * dt * 2);
     // auto hunt
-    if (h.auto && (!h.target || h.target.state === 'dead')) {
-      const m = this.findTarget(4, S.autoRange, h.anchor) || this.findTarget(99, S.autoRange, h.anchor);
-      if (m) this.setTarget(m);
-      else if (h.anchor && h.pos.distanceTo(h.anchor) > 2) h.moveTo = h.anchor.clone();
+    if (h.auto && !this.joy && h.target && h.target.state !== 'dead' && (h.retT || 0) < this.t) {
+      // a closer monster just showed up: switch to it right away
+      h.retT = this.t + 0.4;
+      const dCur = h.target.pos.distanceTo(h.pos);
+      if (dCur > 9) { const m = this.autoPick(); if (m && m !== h.target && m.pos.distanceTo(h.pos) + 5 < dCur) this.setTarget(m); }
+    }
+    if (h.auto && !this.joy && (!h.target || h.target.state === 'dead')) {
+      const m = this.autoPick();
+      if (m) { h.moveTo = null; h.roamTo = null; this.setTarget(m); }
+      else if (h.anchor) {
+        // nothing in sight: roam around the hunting circle until something shows up
+        if (!h.roamTo || Math.hypot(h.roamTo.x - h.pos.x, h.roamTo.z - h.pos.z) < 1 || (h.roamT || 0) < this.t) {
+          const r = Math.max(6, S.autoRange * (0.35 + Math.random() * 0.55)), a = Math.random() * Math.PI * 2;
+          h.roamTo = new THREE.Vector3(THREE.MathUtils.clamp(h.anchor.x + Math.cos(a) * r, -HALF + 4, HALF - 4), 0, THREE.MathUtils.clamp(h.anchor.z + Math.sin(a) * r, -HALF + 4, HALF - 4));
+          h.roamT = this.t + 12;
+        }
+        h.moveTo = h.roamTo.clone();
+      }
     }
     // auto skills
     if (G.H().auto && h.target && h.target.state !== 'dead' && h.target.pos.distanceTo(h.pos) < 13) {
@@ -975,7 +1087,7 @@ export class World {
           this.later((hitAt * 1000) / 1000, () => {
             if (t.state === 'dead' || this.hero !== h) return;
             if (h.def.melee) { this.vfx.slash(t.pos, h.yaw, '#ffffff', 2.4); this.damage(t, 1); }
-            else this.vfx.projectile(h.pos.clone().add(new THREE.Vector3(Math.sin(h.yaw) * 0.6, 1.3, Math.cos(h.yaw) * 0.6)), () => t.pos.clone().setY(1.1), h.def.id === 'lyra' ? c2 : c1, h.def.id === 'lyra' ? 0.5 : 0.8, 30, () => this.damage(t, 1));
+            else this.vfx.projectile(h.pos.clone().add(new THREE.Vector3(Math.sin(h.yaw) * 0.6, 1.3, Math.cos(h.yaw) * 0.6)), () => t.pos.clone().setY(1.1), h.def.kit === 'lyra' ? c2 : c1, h.def.kit === 'lyra' ? 0.5 : 0.8, 30, () => this.damage(t, 1));
           });
         }
       }
@@ -1001,6 +1113,20 @@ export class World {
     h.actor.update(dt);
     if (h.adorn.userData.aura) h.adorn.userData.aura.rotation.z += dt * 0.8;
     if (h.adorn.userData.wings) for (const w of h.adorn.userData.wings) w.rotation.y = Math.sign(w.scale.x) * (0.5 + Math.sin(this.t * 3) * 0.15);
+    const ud = h.adorn.userData;
+    if (ud.motes) {
+      const k = ud.auraKind;
+      for (const sp of ud.motes) {
+        const u = sp.userData; const tt = this.t * u.sp + u.ph;
+        if (k === 'flame' || k === 'ember' || k === 'bubble' || k === 'spark') { const y = ((this.t * u.sp * (k === 'bubble' ? 0.5 : 0.9) + u.y) % 2.4); sp.position.set(Math.cos(tt) * u.r * (1 - y * 0.15), y, Math.sin(tt) * u.r); sp.material.opacity = Math.sin((y / 2.4) * Math.PI); sp.scale.setScalar(k === 'spark' ? 0.18 + Math.random() * 0.12 : 0.28); }
+        else if (k === 'petal' || k === 'leaf') { const y = 2.4 - ((this.t * u.sp * 0.5 + u.y) % 2.4); sp.position.set(Math.cos(tt * 0.7) * (u.r + 0.2), y, Math.sin(tt * 0.7) * (u.r + 0.2)); sp.material.opacity = Math.min(1, y); sp.scale.setScalar(0.22); }
+        else if (k === 'void') { const r = u.r * (1.2 - ((this.t * 0.6 + u.ph) % 1)); sp.position.set(Math.cos(-tt * 1.5) * r, 0.3 + u.y * 0.6, Math.sin(-tt * 1.5) * r); sp.material.opacity = 0.8; sp.scale.setScalar(0.3); }
+        else { sp.position.set(Math.cos(tt) * u.r, 0.4 + u.y * 0.8 + Math.sin(tt * 2) * 0.15, Math.sin(tt) * u.r); sp.material.opacity = 0.5 + 0.5 * Math.sin(this.t * 4 + u.ph * 3); sp.scale.setScalar(0.22); }
+        if (k === 'prism') sp.material.color.setHSL((this.t * 0.2 + u.ph / 6.28) % 1, 0.9, 0.65);
+      }
+    }
+    if (ud.rainbow) for (const m of ud.rainbow) { m.material.emissive.setHSL((this.t * 0.12) % 1, 0.9, 0.5); m.material.emissiveIntensity = 0.22; }
+    if (ud.wglow) ud.wglow.material.opacity = 0.75 + Math.sin(this.t * 5) * 0.25;
   }
   openChest(c) {
     const S = G.st();
@@ -1024,6 +1150,12 @@ export class World {
       const dHero = h ? Math.hypot(m.pos.x - h.pos.x, m.pos.z - h.pos.z) : 999;
       const near = dHero < 48;
       m.obj.visible = near || m.kind === 'boss';
+      if (m.kind === 'unique' && m.state === 'dead' && m.deadT > 6) { this.scene.remove(m.obj); m.removed = true; continue; }
+      if (m.kind === 'unique' && m.state !== 'dead' && !m.aggro) {
+        // uniques wander the whole region
+        if (!m.wanderTo || m.pos.distanceTo(m.wanderTo) < 1) { const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 30; m.wanderTo = new THREE.Vector3(THREE.MathUtils.clamp(m.pos.x + Math.cos(a) * r, -HALF + 12, HALF - 12), 0, THREE.MathUtils.clamp(m.pos.z + Math.sin(a) * r, -HALF + 12, HALF - 12)); }
+        if (!near) { const a = Math.atan2(m.wanderTo.x - m.pos.x, m.wanderTo.z - m.pos.z); m.pos.x += Math.sin(a) * 2 * dt; m.pos.z += Math.cos(a) * 2 * dt; m.home.copy(m.pos); m.obj.position.set(m.pos.x, 0, m.pos.z); continue; }
+      }
       if (m.state === 'dead') {
         m.deadT += dt;
         if (m.deadT > 2.2) { m.obj.position.y = -(m.deadT - 2.2) * 0.8; }
@@ -1038,13 +1170,13 @@ export class World {
       if (!near && !m.aggro) continue;
       const busy = m.actor.cur && m.actor.cur.loop === THREE.LoopOnce && m.actor.cur.isRunning();
       // aggro
-      const aggroR = m.kind === 'boss' ? 11 : 7;
+      const aggroR = m.kind === 'boss' ? 11 : m.kind === 'unique' ? 9 : 7;
       if (h && !h.dead && dHero < aggroR) m.aggro = true;
       if (h && h.dead) m.aggro = false;
-      const leash = m.pos.distanceTo(m.home) > (m.kind === 'boss' ? 16 : 22);
+      const leash = m.pos.distanceTo(m.home) > (m.kind === 'boss' ? 16 : m.kind === 'unique' ? 30 : 22);
       if (leash) { m.aggro = false; m.state = 'return'; }
       let moving = false;
-      const spd = m.kind === 'boss' ? 3.6 : 4.2;
+      const spd = m.kind === 'boss' || m.kind === 'unique' ? 3.8 : 4.2;
       if (m.aggro && h && !h.dead) {
         const range = m.ranged ? m.ranged : 1.4 + m.radius + h.radius;
         const a = Math.atan2(h.pos.x - m.pos.x, h.pos.z - m.pos.z);
@@ -1076,18 +1208,20 @@ export class World {
       } else {
         // idle wander
         m.wanderT -= dt;
-        if (m.wanderT <= 0) { m.wanderT = 3 + Math.random() * 5; m.wanderTo = Math.random() < 0.6 ? m.home.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)) : null; }
+        if (m.kind === 'unique') { m.home.copy(m.pos); m.wanderT = 1; }
+        else if (m.wanderT <= 0) { m.wanderT = 3 + Math.random() * 5; m.wanderTo = Math.random() < 0.6 ? m.home.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 0, (Math.random() - 0.5) * 6)) : null; }
         if (m.wanderTo) {
           const d = m.pos.distanceTo(m.wanderTo);
-          if (d > 0.3) { const a = Math.atan2(m.wanderTo.x - m.pos.x, m.wanderTo.z - m.pos.z); m.yaw = a; m.pos.x += Math.sin(a) * 1.4 * dt; m.pos.z += Math.cos(a) * 1.4 * dt; moving = 'walk'; } else m.wanderTo = null;
+          if (d > 0.3) { const a = Math.atan2(m.wanderTo.x - m.pos.x, m.wanderTo.z - m.pos.z); m.yaw = a; const ws = m.kind === 'unique' ? 2 : 1.4; m.pos.x += Math.sin(a) * ws * dt; m.pos.z += Math.cos(a) * ws * dt; moving = 'walk'; } else m.wanderTo = null;
         }
       }
       this.collide(m.pos, m.radius * 0.8);
       if (!busy) m.actor.play(moving === 'walk' ? 'Walking_A' : moving ? 'Running_A' : m.aggro ? (m.model === 'Skeleton_Mage' || m.model === 'Skeleton_Rogue' ? 'Idle' : 'Idle_Combat') : 'Idle', { speed: moving === true ? 1.1 : 1 });
       m.obj.position.x = m.pos.x; m.obj.position.z = m.pos.z; m.obj.position.y = 0;
       m.obj.rotation.y += angDiff(m.obj.rotation.y, m.yaw) * Math.min(1, dt * 10);
-      if (m.flash > 0) { m.flash -= dt; for (const mm of m.obj.userData.meshes) { if (!mm.material.emissive) continue; mm.material.emissive.setRGB(1, 1, 1); mm.material.emissiveIntensity = m.flash > 0 ? 0.6 : (m.kind === 'boss' ? 0.22 : m.kind === 'elite' ? 0.14 : 0); if (m.flash <= 0 && m.kind !== 'normal') mm.material.emissive.set(this.region.glow); } }
+      if (m.flash > 0) { m.flash -= dt; for (const mm of m.obj.userData.meshes) { if (!mm.material.emissive) continue; mm.material.emissive.setRGB(1, 1, 1); mm.material.emissiveIntensity = m.flash > 0 ? 0.6 : (m.kind === 'unique' ? 0.3 : m.kind === 'boss' ? 0.22 : m.kind === 'elite' ? 0.14 : 0); if (m.flash <= 0 && m.kind !== 'normal') mm.material.emissive.copy(m.glow); } }
       if (m.ring) m.ring.rotation.z += dt;
+      if (m.aura) m.aura.material.opacity = 0.4 + Math.sin(this.t * 3) * 0.15;
       m.actor.update(dt);
     }
     // separation between monsters
@@ -1185,20 +1319,20 @@ export class World {
     };
     for (const m of this.mobs) {
       if (!m.obj.visible || m.state === 'dead') continue;
-      const show = m === h?.target || m.hp < m.maxHp || m.kind !== 'normal' || (h && m.pos.distanceTo(h.pos) < 12);
+      const show = m === h?.target || m.hp < m.maxHp || m.kind !== 'normal' || (h && m.pos.distanceTo(h.pos) < 14);
       if (!show) continue;
       tmp2.set(m.pos.x, m.height + 0.35, m.pos.z);
       const p = this.project(tmp2);
       if (p.z > 1 || p.x < -50 || p.x > W + 50 || p.y < -20 || p.y > Hh + 20) continue;
-      const w = m.kind === 'boss' ? 86 : m.kind === 'elite' ? 62 : 48;
+      const w = m.kind === 'boss' || m.kind === 'unique' ? 86 : m.kind === 'elite' ? 62 : 48;
       const x = Math.round(p.x), y = Math.round(p.y);
       bar(x, y, w, m.hp / m.maxHp, m === h?.target ? '#ff3b3b' : '#e0453a');
-      g.font = `${m.kind === 'normal' ? 600 : 800} ${m.kind === 'boss' ? 12 : 10}px -apple-system, system-ui, sans-serif`;
+      g.font = `${m.kind === 'normal' ? 600 : 800} ${m.kind === 'boss' || m.kind === 'unique' ? 12 : 10}px -apple-system, system-ui, sans-serif`;
       g.textAlign = 'center';
-      const lvlCol = m.lvl > G.st().level + 4 ? '#ff6a6a' : m.lvl < G.st().level - 5 ? '#9aa3b8' : '#ffffff';
-      const label = `Lv${m.lvl} ${m.name[lang] || m.name.en}`;
+      const gd = m.lvl - G.st().level; const lvlCol = gd >= 5 ? '#ff4a4a' : gd >= 2 ? '#ffa24a' : gd <= -6 ? '#9aa3b8' : '#ffffff';
+      const label = `${m.kind === 'unique' ? '☠ ' : ''}Lv${m.lvl} ${m.name[lang] || m.name.en}`;
       g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
-      g.strokeText(label, x, y - 4); g.fillStyle = m.kind === 'boss' ? '#ffcf5a' : m.kind === 'elite' ? '#ffd98a' : lvlCol; g.fillText(label, x, y - 4);
+      g.strokeText(label, x, y - 4); g.fillStyle = m.kind === 'unique' ? '#ff8ae0' : m.kind === 'boss' ? '#ffcf5a' : m.kind === 'elite' ? (gd >= 5 ? '#ff7a5a' : '#ffd98a') : lvlCol; g.fillText(label, x, y - 4);
       if (m === h?.target) { g.strokeStyle = '#ff3b3b'; g.lineWidth = 2; const fp = this.project(m.pos); g.beginPath(); g.ellipse(fp.x, fp.y, 18 * m.scale, 9 * m.scale, 0, 0, Math.PI * 2); g.stroke(); }
     }
     if (h && !h.dead) {
@@ -1239,6 +1373,8 @@ export class World {
     this.t += dt;
     this.updateHero(dt);
     this.updateMobs(dt);
+    if (this.mobs.some((m) => m.removed)) this.mobs = this.mobs.filter((m) => !m.removed);
+    if (this.uniques) for (const u of this.uniques) if (!u.mob && this.t >= u.at) this.spawnUnique(u);
     this.updatePet(dt);
     this.updateCamera(dt);
     this.runQueue();
@@ -1254,3 +1390,32 @@ export class World {
 }
 function PETS_STAGE_IDX(lvl) { return lvl >= 75 ? 3 : lvl >= 50 ? 2 : lvl >= 25 ? 1 : 0; }
 void PETS;
+
+// ---- cosmetic wing textures (drawn once per wing type)
+const wingCache = {};
+export function wingTexture(w) {
+  if (wingCache[w.id]) return wingCache[w.id];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 384; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 380, 250, 0); gr.addColorStop(0, w.c1); gr.addColorStop(1, w.c2);
+  g.fillStyle = gr; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3;
+  if (w.style === 'feather') {
+    for (let i = 8; i >= 0; i--) {
+      const a = 0.05 + i * 0.15, L = 350 - i * 21;
+      g.save(); g.translate(20, 368); g.rotate(a); g.globalAlpha = 0.97;
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(40, -L * 0.55, 8, -L); g.quadraticCurveTo(-26, -L * 0.5, 0, 0); g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.moveTo(0, -10); g.lineTo(6, -L * 0.92); g.stroke();
+      g.restore();
+    }
+  } else if (w.style === 'bat') {
+    g.beginPath(); g.moveTo(14, 372); g.lineTo(246, 10); g.quadraticCurveTo(215, 120, 236, 160); g.quadraticCurveTo(170, 170, 190, 240); g.quadraticCurveTo(120, 230, 130, 300); g.quadraticCurveTo(60, 290, 14, 372); g.fill();
+    g.strokeStyle = w.c2; g.lineWidth = 6; for (const [x, y] of [[246, 10], [236, 160], [190, 240], [130, 300]]) { g.beginPath(); g.moveTo(14, 372); g.lineTo(x, y); g.stroke(); }
+  } else if (w.style === 'fairy') {
+    g.globalAlpha = 0.85; g.beginPath(); g.ellipse(130, 120, 110, 95, -0.5, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(95, 280, 70, 85, 0.4, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.globalAlpha = 0.9; g.fillStyle = '#ffffff'; for (const [x, y, r] of [[150, 100, 16], [110, 150, 10], [90, 280, 12], [185, 140, 8]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+  } else {
+    for (let i = 0; i < 6; i++) { g.globalAlpha = 0.9; const a = -0.15 + i * 0.27; const L = 330 - i * 34; g.beginPath(); g.moveTo(18, 366); g.lineTo(18 + Math.cos(-Math.PI / 2 + a) * L * 0.3 + L * Math.sin(a) * 0.9, 366 - L * Math.cos(a) * 0.95); g.lineTo(18 + L * Math.sin(a + 0.12) * 0.75, 366 - L * Math.cos(a + 0.12) * 0.7); g.closePath(); g.fill(); g.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (wingCache[w.id] = t);
+}

@@ -1,7 +1,8 @@
 // DOM user interface: HUD over the world + the bottom panel with tabs + modals.
 import * as G from './state.js';
 import { t } from './i18n.js';
-import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed } from './data.js';
+import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, SLOT_NAMES, RARITIES, SERIES, REGIONS, CHARMS, PETS, EGGS, PET_STAGES, PET_GEAR, EVOLUTIONS, SKINS, DAILY, expNeed, WINGS, SPECIALS, BOOSTS, UNIQUES, PLAYER_NAMES } from './data.js';
+import { wingTexture } from './world.js';
 import { ICON, gearIcon, rarityBg, skillIcon, eggIcon, charmIcon } from './icons.js';
 import { sfx, setMusic, setSfx, playMusic } from './audio.js';
 
@@ -16,9 +17,10 @@ const cur = (k) => `<img class="ci" src="${ICON[k]}" alt="">`;
 function itemIcon(it) {
   return it.slot === 'weapon' ? ICON.weapon[it.hero][it.variant >= 2 ? 1 : 0] : gearIcon(it.slot, it.series);
 }
+const glowOf = (it) => (G.specialDef(it) ? G.specialDef(it).color : SERIES[it.series].color);
 export function itemCard(it, extra = '') {
-  return `<div class="item r${it.rarity}" data-item="${it.id}" style="background:${rarityBg(it.rarity)}">
-    <img src="${itemIcon(it)}" style="${it.slot === 'weapon' ? `filter:drop-shadow(0 0 6px ${SERIES[it.series].color})` : ''}" alt="">
+  return `<div class="item r${it.rarity}${it.special ? ' special' : ''}" data-item="${it.id}" style="background:${rarityBg(it.rarity)}${it.special ? `;--sc:${glowOf(it)}` : ''}">
+    <img src="${itemIcon(it)}" style="${it.slot === 'weapon' ? `filter:drop-shadow(0 0 ${it.special ? 10 : 6}px ${glowOf(it)})` : ''}" alt="">
     ${it.plus ? `<b class="plus">+${it.plus}</b>` : ''}<i class="lv">${it.ilvl}</i>${extra}</div>`;
 }
 
@@ -35,10 +37,11 @@ export class UI {
     world.on('levelup', (lvl, evo) => { this.toast(`${t('levelUp')} · ${lvl}`, 'gold'); if (evo) setTimeout(() => this.toast(`${t('evolved')} · ${L(EVOLUTIONS[G.evolutionStage() - 1])}`, 'evo'), 1800); this.refreshTab(); });
     world.on('death', () => { this.deathEl.hidden = false; });
     world.on('respawn', () => { this.deathEl.hidden = true; });
-    world.on('auto', (on) => this.autoBtn.classList.toggle('on', on));
+    world.on('auto', (on) => { this.autoBtn.classList.toggle('on', on); this.renderAutoBtn(); });
     world.on('charm', (c) => this.toast(`✦ ${L(c)}`, 'gold'));
     world.on('chest', () => this.refreshWallet());
     world.on('region', (r) => { this.toast(L(r), 'region'); this.drawMinimapBase(); playMusic('neon'); });
+    world.on('notice', (n) => this.notice(n));
     world.on('kill', (m) => { if (m.kind === 'boss') { this.toast(`${L(m.name)} ✓`, 'gold'); playMusic('neon'); } if (this.tab === 'quests') this.refreshTab(); });
   }
   // --------------------------------------------------------------- layout
@@ -51,13 +54,17 @@ export class UI {
             <span class="hc-main"><span class="hc-name"></span><span class="bar hp"><i></i><em></em></span><span class="bar xp"><i></i></span></span>
             <span class="sp-dot" hidden></span>
           </button>
+          <div class="target-frame" hidden><span class="tf-name"></span><span class="bar boss"><i></i><em></em></span></div>
+          <div class="notices"></div>
         </div>
         <div class="hud-tr">
-          <div class="wallet"><span data-w="gold"></span><span data-w="diamonds"></span><span data-w="hammers"></span></div>
-          <div class="hud-tr-row"><button class="icon-btn" data-a="settings">⚙</button><button class="icon-btn" data-a="expand">⤢</button><canvas class="minimap" width="220" height="220"></canvas></div>
+          <div class="wallet"><span data-w="gold"></span><button data-w="diamonds" data-a="shop"></button><span data-w="hammers"></span></div>
+          <div class="hud-tr-row">
+            <div class="hud-btns"><button class="icon-btn" data-a="settings" aria-label="settings">⚙</button><button class="icon-btn shop-btn" data-a="shop" aria-label="shop"><img src="${ICON.diamond}" alt=""></button><button class="icon-btn" data-a="expand" aria-label="expand">⤢</button></div>
+            <div class="mm-wrap"><canvas class="minimap" width="220" height="220"></canvas><span class="mm-label"></span></div>
+          </div>
         </div>
-        <div class="target-frame" hidden><span class="tf-name"></span><span class="bar boss"><i></i><em></em></span></div>
-        <div class="hud-bl"><button class="auto-btn" data-a="autohunt"><b>⚔</b><span>${t('autoHunt')}</span><small></small></button></div>
+        <div class="hud-bl"><button class="range-chip" data-a="cycleRange"></button><button class="auto-btn" data-a="autohunt"><b>⚔</b><span>${t('autoHunt')}</span><small></small></button></div>
         <div class="hud-br"><div class="skillbar"></div><button class="auto-skill" data-a="autoskill">AUTO</button></div>
         <div class="toasts"></div>
         <div class="death" hidden><div>${t('defeated')}</div><small>${t('respawning')}</small></div>
@@ -98,6 +105,20 @@ export class UI {
     tab(arg) { this.tab = arg; if (this.expanded) { this.expanded = false; this.layout(); } this.renderTabbar(); this.renderTab(); },
     expand() { this.expanded = !this.expanded; this.layout(); },
     settings() { this.settingsModal(); },
+    shop(tab) { this.shopModal(tab || this.shopTab || 'costume'); sfx('click'); },
+    shopBuy(arg) {
+      const [kind, id] = arg.split('~');
+      let ok = false;
+      if (kind === 'costume') ok = G.buySkin(id);
+      else if (kind === 'wing') ok = G.buyWing(id);
+      else if (kind === 'weapon') ok = !!G.buySpecial(id);
+      else if (kind === 'boost') ok = G.buyBoost(id);
+      if (!ok) { this.toast(t('notEnough'), 'bad'); return; }
+      sfx('rare');
+      if (kind !== 'boost') { this.world.buildHero(); this.world.vfx.pillar(this.world.hero.pos, '#ffd23f', 8, 0.9, 1); }
+      this.refreshWallet(); this.refreshTab(); this.shopModal(kind);
+    },
+    cycleRange() { const S = G.st(); S.autoRange = S.autoRange === 20 ? 50 : S.autoRange === 50 ? 100 : 20; G.save(); this.renderAutoBtn(); if (this.world.hero && this.world.hero.auto) { this.world.hero.anchor = this.world.hero.pos.clone(); this.world.vfx.ring(this.world.hero.pos, '#ffd23f', Math.min(30, S.autoRange), 0.8); } if (this.tab === 'map') this.refreshTab(); sfx('click'); },
     autohunt() { this.world.toggleAuto(); sfx('click'); },
     autoskill() { const h = G.H(); h.auto = !h.auto; G.save(); this.renderSkillbar(); sfx('click'); },
     cast(id) { const sk = G.heroSkills().find((s) => s.id === id); if (sk) this.world.castSkill(sk, true); },
@@ -109,7 +130,7 @@ export class UI {
     equip(id) { const it = this.findItem(+id); if (it) { G.equip(it); sfx('click'); this.closeModal(); this.world.buildHero(); this.refreshTab(); } },
     sell(id) { const it = this.findItem(+id); if (it) { G.sell(it); sfx('coin'); this.closeModal(); this.lastForged = this.lastForged.filter((x) => x.id !== it.id); this.refreshTab(); } },
     up(arg) { const [id, n] = arg.split('-'); const it = this.findItem(+id); if (it) { const d = G.upgradeItem(it, n === 'max' ? 99 : +n); if (d) { sfx('forge'); this.world.refreshStats(); this.itemModal(it); this.refreshTab(); } else this.toast(t('notEnough'), 'bad'); } },
-    sellWeaker() { const S = G.st(); const weak = S.bag.filter((it) => it.hero === S.hero && !G.isBetter(it)); weak.forEach((it) => G.sell(it)); if (weak.length) { sfx('coin'); this.toast(`+${weak.length} ${t('sell')}`, 'gold'); } this.refreshTab(); },
+    sellWeaker() { const S = G.st(); const weak = S.bag.filter((it) => it.hero === S.hero && !it.special && !G.isBetter(it)); weak.forEach((it) => G.sell(it)); if (weak.length) { sfx('coin'); this.toast(`+${weak.length} ${t('sell')}`, 'gold'); } this.refreshTab(); },
     charm(id) { G.toggleCharm(id); this.world.refreshStats(); this.refreshTab(); },
     learn(arg) { const [id, n] = arg.split('-'); if (G.learnSkill(id, n === 'max' ? 99 : +n)) { sfx('click'); this.renderSkillbar(); this.refreshTab(); } },
     barToggle(id) { const bar = G.H().bar; const i = bar.indexOf(id); if (i >= 0) bar.splice(i, 1); else if (G.skillRank(id) && bar.length < 5) bar.push(id); G.save(); this.renderSkillbar(); this.refreshTab(); },
@@ -149,7 +170,7 @@ export class UI {
     this.renderAutoBtn();
     this.refreshWallet();
   }
-  renderAutoBtn() { $('small', this.autoBtn).textContent = `${G.st().autoRange}m`; }
+  renderAutoBtn() { $('small', this.autoBtn).textContent = this.world.hero && this.world.hero.auto ? 'ON' : ''; const c = $('.range-chip', this.root); if (c) c.textContent = `◎ ${G.st().autoRange}m`; }
   renderSkillbar() {
     const bar = G.H().bar;
     const sks = G.heroSkills();
@@ -178,7 +199,7 @@ export class UI {
     const f = $('.target-frame');
     this.target = m;
     f.hidden = !m;
-    if (m) { f.classList.toggle('boss', m.kind === 'boss'); $('.tf-name', f).textContent = `Lv${m.lvl} ${L(m.name)}${m.kind === 'elite' ? ' ★' : m.kind === 'boss' ? ' ♛' : ''}`; if (m.kind === 'boss') playMusic('pulse'); }
+    if (m) { f.classList.toggle('boss', m.kind === 'boss'); f.classList.toggle('unique', m.kind === 'unique'); const gd = m.lvl - G.st().level; $('.tf-name', f).innerHTML = `<span style="color:${gd >= 5 ? '#ff5a5a' : gd >= 2 ? '#ffa24a' : 'inherit'}">Lv${m.lvl}</span> ${esc(L(m.name))}${m.kind === 'elite' ? ' ★' : m.kind === 'boss' ? ' ♛' : m.kind === 'unique' ? ' ☠' : ''}`; if (m.kind === 'boss' || m.kind === 'unique') playMusic('pulse'); }
   }
   frame() {
     const h = this.world.hero;
@@ -204,13 +225,15 @@ export class UI {
       else if (s.em.textContent) { s.cd.style.background = 'none'; s.em.textContent = ''; }
     }
     this.frameN = (this.frameN || 0) + 1;
+    if (this.frameN % 20 === 0) this.fakeNoticeTick();
     if (this.frameN % 20 === 0) { this.refreshWallet(); this.drawMinimap(); if (this.tab === 'forge') this.updateForgeTimer(); if (S.forge.auto && this.tab !== 'skip') this.autoForgeTick(); }
   }
   drawMinimapBase() { this.mmBase = null; }
   drawMinimap() {
     const c = this.minimap, g = c.getContext('2d'), w = this.world;
-    const S = 220, half = 75, sc = (S / 2 - 8) / half;
-    const P = (x, z) => [S / 2 + x * sc, S / 2 + z * sc];
+    const S = 220, view = 62, sc = (S / 2 - 6) / view;
+    const cx = w.hero ? w.hero.pos.x : 0, cz = w.hero ? w.hero.pos.z : 0;
+    const P = (x, z) => [S / 2 + (x - cx) * sc, S / 2 + (z - cz) * sc];
     g.clearRect(0, 0, S, S);
     g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.clip();
     g.fillStyle = w.region ? w.region.ground[1] : '#333'; g.fillRect(0, 0, S, S);
@@ -218,10 +241,78 @@ export class UI {
     if (w.pathPts) { g.strokeStyle = w.region.path; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); w.pathPts.forEach((p, i) => { const [x, y] = P(p.x, p.z); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); }
     if (w.hero && w.hero.auto && w.hero.anchor) { const [x, y] = P(w.hero.anchor.x, w.hero.anchor.z); g.strokeStyle = 'rgba(255,210,63,0.8)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, G.st().autoRange * sc, 0, Math.PI * 2); g.stroke(); }
     for (const ch of w.chests) if (ch.obj.visible) { const [x, y] = P(ch.x, ch.z); g.fillStyle = '#ffd23f'; g.fillRect(x - 3, y - 3, 6, 6); }
-    for (const m of w.mobs) { if (m.state === 'dead') continue; const [x, y] = P(m.pos.x, m.pos.z); g.fillStyle = m.kind === 'boss' ? '#ff3b6a' : m.kind === 'elite' ? '#ffae2b' : '#ff6a6a'; g.beginPath(); g.arc(x, y, m.kind === 'boss' ? 6 : m.kind === 'elite' ? 4 : 2.6, 0, Math.PI * 2); g.fill(); }
+    for (const m of w.mobs) { if (m.state === 'dead') continue; const [x, y] = P(m.pos.x, m.pos.z); if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue; g.fillStyle = m.kind === 'unique' ? '#ff6ad5' : m.kind === 'boss' ? '#ff3b6a' : m.kind === 'elite' ? '#ffae2b' : '#ff6a6a'; g.beginPath(); g.arc(x, y, m.kind === 'boss' || m.kind === 'unique' ? 6 : m.kind === 'elite' ? 4 : 2.6, 0, Math.PI * 2); g.fill(); if (m.kind === 'unique') { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } }
+    for (const m of w.mobs) { if (m.kind !== 'unique' || m.state === 'dead') continue; const dx = m.pos.x - cx, dz = m.pos.z - cz, d = Math.hypot(dx, dz); if (d * sc < S / 2 - 8) continue; const x = S / 2 + (dx / d) * (S / 2 - 14), y = S / 2 + (dz / d) * (S / 2 - 14); g.fillStyle = '#ff6ad5'; g.font = '900 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('☠', x, y); }
+    { const r = w.region; const lab = $('.mm-label', this.root); if (lab && r && lab.dataset.r !== r.id) { lab.dataset.r = r.id; lab.textContent = L(r); } }
     if (w.hero) { const [x, y] = P(w.hero.pos.x, w.hero.pos.z); g.fillStyle = '#5fe08a'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     g.restore();
     g.strokeStyle = 'rgba(255,215,120,0.8)'; g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); g.stroke();
+  }
+  // ---- global notices (Silkroad-style), real and from other "players"
+  notice(n) {
+    const box = $('.notices', this.root);
+    if (!box) return;
+    const tr = G.st().lang === 'tr';
+    const nm = `<b style="color:${n.color || '#ff8ae0'}">${esc(L(n.name))}</b>`;
+    let html;
+    if (n.kind === 'spawn') html = tr ? `☠ ${nm} ${esc(L(n.region))} bölgesinde belirdi!` : `☠ ${nm} has appeared in ${esc(L(n.region))}!`;
+    else if (n.kind === 'kill') html = tr ? `♛ <b class="pl">${esc(n.player)}</b>, ${nm} canavarını öldürdü!` : `♛ <b class="pl">${esc(n.player)}</b> has slain ${nm}!`;
+    else html = n.html;
+    const d = document.createElement('div'); d.className = `notice ${n.kind}`; d.innerHTML = html;
+    box.appendChild(d);
+    while (box.children.length > 2) box.firstChild.remove();
+    setTimeout(() => d.classList.add('out'), 5200);
+    setTimeout(() => d.remove(), 5800);
+    if (n.kind === 'kill' && n.player === G.playerName()) sfx('evolve'); else sfx('rare');
+  }
+  fakeNoticeTick() {
+    const now = performance.now();
+    if (!this.nextFake) { this.nextFake = now + 25000 + Math.random() * 30000; return; }
+    if (now < this.nextFake) return;
+    this.nextFake = now + 50000 + Math.random() * 70000;
+    const who = PLAYER_NAMES[Math.floor(Math.random() * PLAYER_NAMES.length)];
+    const r = REGIONS[Math.floor(Math.random() * REGIONS.length)];
+    const tr = G.st().lang === 'tr';
+    const roll = Math.random();
+    if (roll < 0.65) {
+      const u = UNIQUES[r.id][Math.floor(Math.random() * 4)];
+      if (this.world.region && r.id === this.world.region.id) return; // never "steal" a monster that is in your own region
+      this.notice({ kind: 'kill', player: who, name: { en: u[1], tr: u[2] }, color: u[4] });
+    } else if (roll < 0.85) {
+      this.notice({ kind: 'forge', html: `✦ <b class="pl">${esc(who)}</b> ${tr ? 'Mitik bir eşya dövdü!' : 'forged a Mythic item!'}` });
+    } else {
+      const sp = SPECIALS[Math.floor(Math.random() * SPECIALS.length)];
+      const n = 12 + Math.floor(Math.random() * 10);
+      this.notice({ kind: 'forge', html: tr ? `⚔ <b class="pl">${esc(who)}</b>, <b style="color:${sp.color}">${esc(L(sp))}</b> silahını +${n} yaptı!` : `⚔ <b class="pl">${esc(who)}</b> upgraded <b style="color:${sp.color}">${esc(L(sp))}</b> to +${n}!` });
+    }
+  }
+  // ---- gem shop
+  shopModal(tab = 'costume') {
+    this.shopTab = tab;
+    const S = G.st(), h = G.H();
+    const tabs = [['costume', t('costumes')], ['wing', t('wings')], ['weapon', t('weapons')], ['boost', t('boosts')]];
+    const price = (c) => `<span class="price">${cur('diamond')}${fmt(c)}</span>`;
+    const AURA = { stars: '✦', frost: '❄', leaf: '❦', flame: '🔥', bubble: '◌', petal: '✿', void: '◉', spark: 'ϟ', gold: '♛', ember: '✹', prism: '◈' };
+    let cards = '';
+    if (tab === 'costume') cards = SKINS.map((k) => { const own = S.skinsOwned.includes(k.id), on = h.skin === k.id;
+      return `<button class="sh-card ${on ? 'on' : ''}" data-a="shopBuy:costume~${k.id}"><span class="sw-big ${k.rainbow ? 'rainbow' : ''}" style="--t:${k.tint || '#bbb'};--g:${k.glow || '#666'}"><i>${AURA[k.aura] || '◇'}</i></span><b>${esc(L(k))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(k.cost)}</button>`; }).join('');
+    else if (tab === 'wing') { this.wingImg ||= {}; cards = WINGS.map((w) => { const own = S.wingsOwned.includes(w.id), on = (h.wing || 'none') === w.id;
+      if (w.id !== 'none' && !this.wingImg[w.id]) this.wingImg[w.id] = wingTexture(w).image.toDataURL();
+      return `<button class="sh-card ${on ? 'on' : ''}" data-a="shopBuy:wing~${w.id}"><span class="wing-pic">${w.id === 'none' ? '∅' : `<img class="flip" src="${this.wingImg[w.id]}" alt=""><img src="${this.wingImg[w.id]}" alt="">`}</span><b>${esc(L(w))}</b>${on ? `<small class="ok">${t('inUse')}</small>` : own ? `<small>${t('use')}</small>` : price(w.cost)}</button>`; }).join(''); }
+    else if (tab === 'weapon') cards = SPECIALS.map((sp) => { const icon = ICON.weapon[S.hero][sp.variant >= 2 ? 1 : 0];
+      const extra = [`+${Math.round((sp.atk - 1) * 100)}% ${t('atk')}`, sp.crit ? `+${Math.round(sp.crit * 100)}% ${t('crit')}` : '', sp.aspd ? `+${Math.round(sp.aspd * 100)}% ${t('aspd')}` : '', sp.lifesteal ? `+${Math.round(sp.lifesteal * 100)}% ${t('lifesteal')}` : ''].filter(Boolean).join(' · ');
+      return `<button class="sh-card weapon" data-a="shopBuy:weapon~${sp.id}" style="--sc:${sp.color}"><span class="wpic"><img src="${icon}" style="filter:drop-shadow(0 0 10px ${sp.color})" alt=""></span><b style="color:${sp.color}">${esc(L(sp))}</b><small class="muted">${extra}</small>${price(sp.cost)}</button>`; }).join('');
+    else cards = BOOSTS.map((b) => { const left = b.boost ? G.boostLeft(b.boost) : 0;
+      return `<button class="sh-card" data-a="shopBuy:boost~${b.id}"><span class="bpic">${b.icon}</span><b>${esc(L(b))}</b>${left ? `<small class="ok">${Math.ceil(left / 60000)} ${S.lang === 'tr' ? 'dk' : 'min'} ${t('active2')}</small>` : ''}${price(b.cost)}</button>`; }).join('');
+    this.openModal(`<div class="shop"><div class="shop-head"><h3>${t('shop')}</h3><span class="gem-bal">${cur('diamond')}${fmt(S.diamonds)}</span></div>
+      <div class="seg shop-tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-a="shop:${k}">${l}</button>`).join('')}</div>
+      ${tab === 'weapon' ? `<p class="muted small">${t('specialNote')} · ${HEROES[S.hero].name}</p>` : tab === 'wing' ? `<p class="muted small">${t('wingNote')}</p>` : ''}
+      <div class="shop-grid">${cards}</div>
+      <div class="btns"><button class="btn primary" data-a="close">${t('close')}</button></div></div>`, 'shop-ov');
+  }
+  giftModal(n) {
+    this.openModal(`<div class="hatch gift"><div class="burst" style="--c:#7fd8ff"></div><img src="${ICON.diamond}" alt=""><h3>${t('gift')}</h3><div class="gift-amt">+${fmt(n)}</div><p class="muted">${t('giftText')}</p>
+      <div class="btns"><button class="btn gold" data-a="shop:costume">${t('openShop')}</button><button class="btn ghost" data-a="close">${t('close')}</button></div></div>`, 'pop');
   }
   toast(text, kind = '') {
     const box = $('.toasts');
@@ -329,10 +420,11 @@ export class UI {
       <div class="lbl">${t('gear')}</div><div class="eq-row">${eq}</div>
       <div class="lbl">${t('evolution')}</div>
       <div class="evo">${EVOLUTIONS.map((e, i) => `<div class="evo-s ${i < stage ? 'on' : ''}"><b>${['✦', '♜', '❂', '♛'][i]}</b><span>${L(e)}</span><small>Lv ${e.lvl}</small></div>`).join('')}</div>
-      <div class="lbl">${t('skins')}</div>
-      <div class="skins">${SKINS.map((k) => { const own = S.skinsOwned.includes(k.id); const on = G.H().skin === k.id; return `<button class="skin ${on ? 'on' : ''}" data-a="skin:${k.id}" style="--c:${k.glow || '#888'}"><span class="sw"></span><b>${L(k)}</b><small>${on ? t('inUse') : own ? t('use') : `${cur('diamond')}${k.cost}`}</small></button>`; }).join('')}</div>
+      <div class="lbl">${t('appearance')}</div>
+      <div class="look-row">${(() => { const k = SKINS.find((x) => x.id === G.H().skin) || SKINS[0]; const w = WINGS.find((x) => x.id === (G.H().wing || 'none')) || WINGS[0]; return `<button class="look" data-a="shop:costume"><span class="sw-big ${k.rainbow ? 'rainbow' : ''}" style="--t:${k.tint || '#bbb'};--g:${k.glow || '#666'}"></span><span><small>${t('costumes')}</small><b>${esc(L(k))}</b></span></button><button class="look" data-a="shop:wing"><span class="sw-big" style="--t:${w.c1 || '#555'};--g:${w.c2 || '#333'}"></span><span><small>${t('wings')}</small><b>${esc(L(w))}</b></span></button>`; })()}
+        <button class="btn gold shop-cta" data-a="shop:weapon">${cur('diamond')} ${t('shop')}</button></div>
       <div class="lbl">${t('switchHero')} <span class="muted small">${t('switchNote')}</span></div>
-      <div class="heroes">${HERO_IDS.map((id) => `<button class="hpick ${id === S.hero ? 'on' : ''}" ${id === S.hero ? '' : `data-a="switchHero:${id}"`}><img src="${ICON.hero[id]}" alt=""><b>${HEROES[id].name}</b><small>${L(HEROES[id].cls)}</small></button>`).join('')}</div>
+      ${['m', 'f'].map((gd) => `<div class="glabel">${gd === 'm' ? '♂ ' + t('male') : '♀ ' + t('female')}</div><div class="heroes">${HERO_IDS.filter((id) => HEROES[id].gender === gd).map((id) => `<button class="hpick ${id === S.hero ? 'on' : ''}" ${id === S.hero ? '' : `data-a="switchHero:${id}"`}><img src="${ICON.hero[id]}" alt=""><b>${HEROES[id].name}</b><small>${L(HEROES[id].cls)}</small></button>`).join('')}</div>`).join('')}
     </div>`;
   }
   // ---- bag
@@ -413,7 +505,9 @@ export class UI {
     return `<div class="map">
       <div class="row-between"><button class="btn primary" data-a="find">🎯 ${t('findTarget')}</button>
         <div class="seg">${[t('near'), t('wide'), t('far')].map((n, i) => `<button class="${S.camera === i ? 'on' : ''}" data-a="cam:${i}">${n}</button>`).join('')}</div></div>
-      <div class="row-between"><span class="muted small">${t('autoRange')}</span><div class="seg">${[12, 20, 30].map((r) => `<button class="${S.autoRange === r ? 'on' : ''}" data-a="range:${r}">${r}m</button>`).join('')}</div></div>
+      <div class="row-between"><span class="muted small">${t('autoRange')}</span><div class="seg">${[20, 50, 100].map((r) => `<button class="${S.autoRange === r ? 'on' : ''}" data-a="range:${r}">${r}m</button>`).join('')}</div></div>
+      <div class="lbl">☠ ${t('uniques')}</div>
+      <div class="uniq">${(this.world.uniques || []).map((u) => { const m = u.mob; const alive = m && m.state !== 'dead'; const left = Math.max(0, Math.ceil(u.at - this.world.t)); return `<div class="uq ${alive ? 'alive' : ''}" style="--c:${u.def[4]}"><b>${esc(S.lang === 'tr' ? u.def[2] : u.def[1])}</b><small>Lv ${(curR ? curR.min : 1) + u.def[3]}</small><span>${alive ? '● ' + (S.lang === 'tr' ? 'Dolaşıyor' : 'Roaming') : `⏳ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span></div>`; }).join('')}</div>
       <div class="lbl">${t('regions')}</div>
       <div class="regions">${REGIONS.map((r) => { const open = G.regionUnlocked(r); const here = curR && curR.id === r.id; return `<button class="region ${here ? 'here' : ''} ${open ? '' : 'locked'}" ${open && !here ? `data-a="travel:${r.id}"` : ''} style="--g1:${r.ground[0]};--g2:${r.ground[2]};--glow:${r.glow}">
         <b>${L(r)}</b><span>Lv ${r.min}–${r.max}</span><small>${here ? t('here') : open ? (S.bossKilled[r.id] ? `✓ ${t('bossDown')}` : t('travel')) : `🔒 ${t('locked')}`}</small></button>`; }).join('')}</div>
@@ -437,6 +531,7 @@ export class UI {
     const S = G.st();
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(S[key]) === String(v) ? 'on' : ''}" data-set="${key}:${v}">${l}</button>`).join('')}</div>`;
     this.openModal(`<h3>${t('settings')}</h3>
+      <div class="set"><span>${t('playerName')}</span><input class="pname" maxlength="16" value="${esc(S.playerName || '')}" placeholder="${esc(HEROES[S.hero].name)}"></div>
       <div class="set"><span>${t('language')}</span>${seg('lang', [['en', 'English'], ['tr', 'Türkçe']])}</div>
       <div class="set"><span>${t('music')}</span>${seg('music', [[true, 'On'], [false, 'Off']])}</div>
       <div class="set"><span>${t('sound')}</span>${seg('sfx', [[true, 'On'], [false, 'Off']])}</div>
@@ -444,6 +539,8 @@ export class UI {
       <div class="set"><span>${t('resetProgress')}</span><button class="btn sm" data-reset>${t('resetProgress')}</button></div>
       <p class="credits small muted">${t('credits')}: characters, monsters & props — KayKit by Kay Lousberg (CC0). Fox model — PixelMannen (CC0), rig/animation by tomkranis (CC-BY 4.0). Music & sound synthesised in-game.</p>
       <div class="btns"><button class="btn primary" data-a="close">${t('close')}</button></div>`);
+    const pn = this.modal.querySelector('.pname');
+    if (pn) pn.addEventListener('change', () => { S.playerName = pn.value.replace(/[<>]/g, '').slice(0, 16); G.save(true); });
     this.modal.querySelector('.mbox').addEventListener('click', (e) => {
       const s = e.target.closest('[data-set]');
       if (s) {
@@ -463,20 +560,24 @@ export class UI {
 }
 
 // ------------------------------------------------------------------ hero select (first launch)
-export function heroSelect(onPick) {
+export function heroSelect(onPick, current = null) {
   const root = $('#ui');
-  let pick = 'rowan';
+  let pick = current || 'rowan';
+  let gender = HEROES[pick].gender;
   const render = () => {
+    const list = HERO_IDS.filter((id) => HEROES[id].gender === gender);
     root.innerHTML = `<div class="select">
-      <div class="sel-title"><h1>EMBERFORGE</h1><p>${t('chooseHero')}</p></div>
+      <div class="sel-title"><h1>EMBERFORGE</h1><p>${current ? t('newHeroes') : t('chooseHero')}</p></div>
+      <div class="gender seg">${[['m', '♂ ' + t('male')], ['f', '♀ ' + t('female')]].map(([g, l]) => `<button class="${g === gender ? 'on' : ''}" data-g="${g}">${l}</button>`).join('')}</div>
       <div class="sel-hero"><img src="${ICON.heroFull[pick]}" alt=""><div class="sel-info"><div class="h-cls" style="color:${HEROES[pick].color}">${L(HEROES[pick].cls)}</div><div class="h-name">${HEROES[pick].name}</div><p>${L(HEROES[pick].desc)}</p>
         <div class="sel-skills">${SKILLS[pick].slice(0, 5).map((s) => `<img src="${skillIcon(pick, s)}" alt="" title="${esc(L(s.name))}">`).join('')}</div></div></div>
-      <div class="heroes">${HERO_IDS.map((id) => `<button class="hpick ${id === pick ? 'on' : ''}" data-h="${id}"><img src="${ICON.hero[id]}" alt=""><b>${HEROES[id].name}</b><small>${L(HEROES[id].cls)}</small></button>`).join('')}</div>
+      <div class="heroes">${list.map((id) => `<button class="hpick ${id === pick ? 'on' : ''}" data-h="${id}"><img src="${ICON.hero[id]}" alt=""><b>${HEROES[id].name}</b><small>${L(HEROES[id].cls)}</small></button>`).join('')}</div>
       <div class="sel-bottom"><div class="seg">${[['en', 'English'], ['tr', 'Türkçe']].map(([v, l]) => `<button class="${G.st().lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div>
-      <button class="btn primary big" data-go>${t('start')} ▶</button></div></div>`;
+      <button class="btn primary big" data-go>${current && pick === current ? t('keep') : t('start')} ▶</button></div></div>`;
   };
   render();
   root.onclick = (e) => {
+    const g = e.target.closest('[data-g]'); if (g && g.dataset.g !== gender) { gender = g.dataset.g; const same = HERO_IDS.find((id) => HEROES[id].gender === gender && HEROES[id].kit === HEROES[pick].kit); pick = same || HERO_IDS.find((id) => HEROES[id].gender === gender); sfx('click'); render(); }
     const h = e.target.closest('[data-h]'); if (h) { pick = h.dataset.h; sfx('click'); render(); }
     const l = e.target.closest('[data-l]'); if (l) { G.st().lang = l.dataset.l; render(); }
     if (e.target.closest('[data-go]')) { root.onclick = null; onPick(pick); }
