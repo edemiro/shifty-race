@@ -410,3 +410,7 @@ body:not(.landscape):not(.expanded) #world { flex-basis: 55%; }
 @keyframes logIn { from { opacity: 0; transform: translateX(10px); } }
 .set small.muted { font-size: 10px; font-weight: 600; }
 .diag { font-size: 9px; opacity: .6; word-break: break-all; margin: 6px 0 0; }
+.wallet .bagi { font-style: normal; font-size: 13px; margin: 0 1px 0 2px; }
+.grab-row { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; margin-bottom: 8px; }
+.sh-card.grabc.on { border-color: var(--sc); box-shadow: 0 0 14px color-mix(in srgb, var(--sc) 40%, transparent) inset; }
+.shop-tabs button { padding: 6px 4px; font-size: 11px; }

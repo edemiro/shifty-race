@@ -263,8 +263,7 @@ export const SPECIALS = [
 export const BOOSTS = [
   { id: 'exp2', en: '2× EXP · 30 min', tr: '2× EXP · 30 dk', icon: '📜', boost: 'exp', mins: 30, cost: 200 },
   { id: 'gold2', en: '2× Gold · 30 min', tr: '2× Altın · 30 dk', icon: '💰', boost: 'gold', mins: 30, cost: 150 },
-  { id: 'luck', en: 'Forge Luck · 30 min', tr: 'Döküm Şansı · 30 dk', icon: '🍀', boost: 'luck', mins: 30, cost: 250 },
-  { id: 'hammers', en: '+50 Hammers', tr: '+50 Çekiç', icon: '🔨', give: { hammers: 50 }, cost: 100 },
+  { id: 'luck', en: 'Loot Luck · 30 min', tr: 'Ganimet Şansı · 30 dk', icon: '🍀', boost: 'luck', mins: 30, cost: 250 },
   { id: 'goldpack', en: 'Gold chest', tr: 'Altın sandığı', icon: '🪙', give: { goldLv: 2500 }, cost: 120 },
   { id: 'ironpack', en: '+600 Iron', tr: '+600 Demir', icon: '⛓', give: { iron: 600 }, cost: 100 },
   { id: 'orepack', en: '+120 Ore', tr: '+120 Cevher', icon: '💎', give: { ore: 120 }, cost: 150 },
@@ -278,12 +277,19 @@ export const UNIQUES = {
   sun: [['Skeleton_Warrior', 'Sand Pharaoh', 'Kum Firavunu', 4, '#ffd23f'], ['Skeleton_Rogue', 'Scorpion King', 'Akrep Kral', 8, '#ffae2b'], ['Skeleton_Mage', 'Oracle of the Sun', 'Güneş Kahini', 13, '#fff1a0'], ['Skeleton_Minion', 'Mirage Wraith', 'Serap Hayaleti', 17, '#ffe08a']],
   shadow: [['Skeleton_Warrior', 'Midnight Lord', 'Gece Yarısı Lordu', 4, '#a86bff'], ['Skeleton_Rogue', 'Soul Reaper', 'Ruh Biçen', 8, '#ff4dd2'], ['Skeleton_Mage', 'Mother of the Void', 'Boşluk Anası', 13, '#c08bff'], ['Skeleton_Minion', 'Eternal Shade', 'Ebedi Gölge', 17, '#7a5aff']],
 };
+// Collector pets: follow you and pick up loot into your bag (Silkroad "grab pet")
+export const GRAB_PETS = [
+  { id: 'apprentice', en: 'Satchel Fox', tr: 'Heybeli Tilki', tint: '#d9a066', emissive: '#ffb347', radius: 12, speed: 8, gold: 0, cost: 0, scale: 0.55 },
+  { id: 'golden', en: 'Golden Fox', tr: 'Altın Tilki', tint: '#ffd86a', emissive: '#ffc23d', radius: 18, speed: 11, gold: 0.1, cost: 800, scale: 0.6 },
+  { id: 'frost', en: 'Frost Fox', tr: 'Ayaz Tilkisi', tint: '#bfefff', emissive: '#7fd8ff', radius: 24, speed: 13, gold: 0.15, cost: 1600, scale: 0.6 },
+  { id: 'spirit', en: 'Spirit Fox', tr: 'Ruh Tilkisi', tint: '#c9a6ff', emissive: '#a86bff', radius: 32, speed: 16, gold: 0.25, cost: 3000, scale: 0.62 },
+];
 export const PLAYER_NAMES = ['DemirYumruk', 'KaraŞimşek', 'BozKurt42', 'GeceKuşu', 'Ejderhan', 'ZümrütOkçu', 'SessizRüzgar', 'KorUstası', 'Selin_Ok', 'Tengri', 'AyYıldız', 'KılıçBey', 'Asena', 'FırtınaKız', 'Shadowfox', 'IronMaiden', 'Valkyr', 'Mert_TR', 'Elif.ok', 'Alparslan', 'ToprakAna', 'Kaan99', 'DarkMage', 'Yasemin', 'Kuzgun'];
 
 
 export const DAILY = [
   { id: 'slay', en: 'Slay 40 monsters', tr: '40 canavar avla', goal: 40, stat: 'kills', reward: { gold: 600, diamonds: 5 } },
-  { id: 'forge', en: 'Forge 15 times', tr: '15 kez döv', goal: 15, stat: 'forges', reward: { gold: 400, hammers: 10 } },
+  { id: 'loot', en: 'Pick up 20 items', tr: '20 eşya topla', goal: 20, stat: 'loot', reward: { gold: 600, diamonds: 5 } },
   { id: 'elite', en: 'Defeat 3 elites', tr: '3 seçkin yen', goal: 3, stat: 'elites', reward: { diamonds: 8 } },
   { id: 'skills', en: 'Cast 30 skills', tr: '30 yetenek kullan', goal: 30, stat: 'casts', reward: { gold: 500 } },
   { id: 'chest', en: 'Open 2 chests', tr: '2 sandık aç', goal: 2, stat: 'chests', reward: { ore: 30, diamonds: 3 } },
@@ -291,8 +297,8 @@ export const DAILY = [
   { id: 'unique', en: 'Slay a unique monster', tr: 'Bir özel canavar öldür', goal: 1, stat: 'uniques', reward: { diamonds: 50, gold: 2000 } },
 ];
 export const MAIN_QUESTS = [
-  { en: 'Reach level 3', tr: '3. seviyeye ulaş', type: 'level', goal: 3, reward: { gold: 300, hammers: 10 } },
-  { en: 'Forge 5 items', tr: '5 eşya döv', type: 'forges', goal: 5, reward: { gold: 300 } },
+  { en: 'Reach level 3', tr: '3. seviyeye ulaş', type: 'level', goal: 3, reward: { gold: 500 } },
+  { en: 'Pick up 5 items', tr: '5 eşya topla', type: 'loot', goal: 5, reward: { gold: 500 } },
   { en: 'Hatch your first egg', tr: 'İlk yumurtanı çatlat', type: 'pets', goal: 1, reward: { diamonds: 20 } },
   { en: 'Reach level 10 — evolve!', tr: '10. seviye — evrimleş!', type: 'level', goal: 10, reward: { diamonds: 30 } },
   { en: 'Defeat the Bone King', tr: 'Kemik Kral’ı yen', type: 'boss', goal: 'vale', reward: { diamonds: 40, gold: 2000 } },

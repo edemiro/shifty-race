@@ -1,5 +1,5 @@
 // Save data, derived stats and economy rules.
-import { SPECIALS, WINGS, BOOSTS } from './data.js';
+import { SPECIALS, WINGS, BOOSTS, GRAB_PETS } from './data.js';
 import { HEROES, HERO_IDS, SKILLS, SKILL_MAX, SLOTS, RARITIES, SERIES, seriesFor, CHARMS, PETS, EGGS, PET_STAGES, EVOLUTIONS, SKINS, DAILY, MAIN_QUESTS, REGIONS, expNeed, MAX_LEVEL, WEAPON_NAMES, SLOT_NAMES } from './data.js';
 
 const KEY = 'emberforge-save-v1';
@@ -22,7 +22,8 @@ function fresh() {
     charms: { owned: {}, equipped: [] },
     region: 'vale', bossKilled: {}, chests: {},
     daily: { day: today(), prog: {}, claimed: {} },
-    quest: 0, stats: { kills: 0, forges: 0, elites: 0, casts: 0, chests: 0, upgrades: 0, bosses: 0 },
+    quest: 0, stats: { kills: 0, forges: 0, elites: 0, casts: 0, chests: 0, upgrades: 0, bosses: 0, loot: 0 },
+    grab: { owned: ['apprentice'], active: 'apprentice' }, lootAuto: { equip: true, sell: true },
     camera: 1, autoRange: 20, skinsOwned: ['default'], evoSeen: 0, played: 0,
     wingsOwned: ['none'], boosts: {}, gifts: {}, playerName: '', seenSelect2: true, uniqueKills: 0,
   };
@@ -35,6 +36,9 @@ export function load() {
   for (const id of HERO_IDS) S.heroes[id] = Object.assign(heroBlank(), S.heroes[id] || {});
   if (S.daily.day !== today()) S.daily = { day: today(), prog: {}, claimed: {} };
   if (![20, 50, 100].includes(S.autoRange)) S.autoRange = 20;
+  if (!S.grab || !S.grab.owned) S.grab = { owned: ['apprentice'], active: 'apprentice' };
+  if (!S.lootAuto) S.lootAuto = { equip: true, sell: !!(S.forge && S.forge.autoSell) };
+  S.stats.loot ||= 0;
   if (!raw) S.gifts.launch = true; // brand-new saves get the gift via the welcome flow below
   if (raw && raw.seenSelect2 === undefined) S.seenSelect2 = false; // existing players see the new 8-hero select once
   // one-time founder gift: plenty of gems to try the new shop
@@ -143,6 +147,25 @@ export function buyWing(id) {
   H().wing = id; save(true); emit('wallet');
   return true;
 }
+// loot picked up (by the hero or the collector pet)
+export function pickup(it) {
+  S.stats.loot = (S.stats.loot || 0) + 1; dailyAdd('loot');
+  let res = 'bag';
+  if (it.hero === S.hero && S.lootAuto.equip && isBetter(it)) { S.bag.push(it); equip(it); res = 'equip'; }
+  else if (it.hero === S.hero && S.lootAuto.sell && !isBetter(it) && it.rarity < 4) { S.gold += sellPrice(it); res = 'sold'; }
+  else S.bag.push(it);
+  save(); emit('wallet');
+  return res;
+}
+export const grabPet = () => GRAB_PETS.find((g) => g.id === S.grab.active) || null;
+export function buyGrab(id) {
+  const g = GRAB_PETS.find((x) => x.id === id);
+  if (!g) return false;
+  if (!S.grab.owned.includes(id)) { if (S.diamonds < g.cost) return false; S.diamonds -= g.cost; S.grab.owned.push(id); }
+  S.grab.active = S.grab.active === id && S.grab.owned.includes(id) && arguments[1] === 'toggle' ? null : id;
+  save(true); emit('wallet');
+  return true;
+}
 export function buyBoost(id) {
   const b = BOOSTS.find((x) => x.id === id);
   if (!b || S.diamonds < b.cost) return false;
@@ -157,7 +180,7 @@ export function itemPower(it) {
   return Math.round((s.atk || 0) * 3 + (s.hp || 0) * 0.3 + (s.def || 0) * 2 + (s.crit || 0) * 400 + (s.aspd || 0) * 300 + (s.lifesteal || 0) * 500);
 }
 function rollRarity(boost = 0) {
-  const fl = S.forge.lvl;
+  const fl = 1 + Math.floor(S.level / 12) + (boostOn('luck') ? 2 : 0);
   const w = [60, 26, 10, 3.2, 0.7, 0.1].map((x, i) => x * (i === 0 ? Math.max(0.2, 1 - 0.035 * (fl - 1)) : 1 + 0.13 * (fl - 1) * i * 0.5));
   if (boost) for (let i = 0; i < boost; i++) w[i] = 0;
   if (boostOn('luck')) for (let i = 3; i < w.length; i++) w[i] *= 2.5;
@@ -405,6 +428,7 @@ export function mainQuestProgress() {
   switch (q.type) {
     case 'level': return [S.level, q.goal];
     case 'forges': return [S.stats.forges, q.goal];
+    case 'loot': return [S.stats.loot || 0, q.goal];
     case 'pets': return [Object.keys(S.pets.owned).length, q.goal];
     case 'boss': return [S.bossKilled[q.goal] ? 1 : 0, 1];
     case 'rarity': return [Math.max(0, ...Object.values(H().equip).filter(Boolean).map((i) => i.rarity)) >= q.goal ? 1 : 0, 1];
