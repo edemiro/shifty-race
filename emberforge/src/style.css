@@ -590,3 +590,4 @@ body.short-world .qtrack { display: none; }
 .loading .sub { padding-left: .3em; }
 .loading .bar.xp.big { width: min(240px, 64vw); margin: 10px auto 8px; }
 .logo h1 { padding-left: .1em; } .logo p { padding-left: .22em; }
+.wallet span.v { all: unset; display: inline; font: inherit; color: inherit; }

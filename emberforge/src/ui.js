@@ -90,6 +90,18 @@ export class UI {
     this.skillbar = $('.skillbar'); this.minimap = $('.minimap'); this.modal = $('#modal');
     this.worldEl.prepend(this.world.r.domElement, this.world.overlay);
     this.root.addEventListener('click', (e) => this.click(e));
+    // iOS sometimes swallows the click of a short tap (e.g. when the touched node changed under the
+    // finger). Remember the button at touchstart and click it ourselves if no click arrived.
+    let tap = null;
+    const TAPPABLE = 'button, [data-a], [data-h], [data-g], [data-go], [data-hero], [data-l], [data-tab], [data-set], .sh-card';
+    this.root.addEventListener('touchstart', (e) => { const t = e.touches[0]; const b = e.target.closest && e.target.closest(TAPPABLE); tap = e.touches.length === 1 && b ? { b, x: t.clientX, y: t.clientY, t0: performance.now(), clicked: false } : null; }, { passive: true, capture: true });
+    this.root.addEventListener('touchmove', (e) => { if (tap) { const t = e.touches[0]; if (Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 12) tap = null; } }, { passive: true, capture: true });
+    this.root.addEventListener('click', () => { if (tap) tap.clicked = true; }, true);
+    this.root.addEventListener('touchend', () => {
+      const tp = tap; tap = null;
+      if (!tp || performance.now() - tp.t0 > 700) return;
+      setTimeout(() => { if (!tp.clicked && tp.b.isConnected && !tp.b.disabled) { tp.clicked = true; tp.b.click(); } }, 380);
+    }, { passive: true, capture: true });
     this.renderTabbar();
     this.renderTab();
     this.renderHUD();
@@ -231,9 +243,12 @@ export class UI {
     const S = G.st();
     G.regenHammers();
     const w = this.root.querySelector('.wallet');
-    w.querySelector('[data-w=gold]').innerHTML = `${cur('gold')}${fmt(S.gold)}`;
-    w.querySelector('[data-w=diamonds]').innerHTML = `${cur('diamond')}${fmt(S.diamonds)}`;
-    w.querySelector('[data-w=bag]').innerHTML = `<i class="bagi">🎒</i>${S.bag.filter((it) => it.hero === S.hero).length}`;
+    // build each chip once and only change its number: replacing the nodes under a finger makes
+    // iOS drop the tap (the button then seems dead)
+    const chip = (k, icon, v) => { const el = w.querySelector(`[data-w=${k}]`); if (!el.firstElementChild) el.innerHTML = `${icon}<span class="v"></span>`; const t = el.querySelector('.v'); const sv = String(v); if (t.textContent !== sv) t.textContent = sv; };
+    chip('gold', cur('gold'), fmt(S.gold));
+    chip('diamonds', cur('diamond'), fmt(S.diamonds));
+    chip('bag', '<i class="bagi">🎒</i>', S.bag.filter((it) => it.hero === S.hero).length);
     const free = G.skillPointsFree();
     $('.sp-dot', this.heroCard).hidden = free <= 0;
     $('.sp-dot', this.heroCard).textContent = free;
@@ -752,7 +767,7 @@ export function titleScreen(onStart, onHero) {
       <button class="btn gold big ts-go" data-go>${tr ? 'OYUNA BAŞLA' : 'ENTER THE REALM'} ▶</button>
       <div class="ts-row"><button class="btn ghost sm" data-hero>${tr ? 'Kahraman değiştir' : 'Change hero'}</button>
         <div class="seg">${[['en', 'EN'], ['tr', 'TR']].map(([v, l]) => `<button class="${S.lang === v ? 'on' : ''}" data-l="${v}">${l}</button>`).join('')}</div></div>
-      <p class="ts-foot">v13 · Ejder Yolu</p></div></div>`;
+      <p class="ts-foot">v14 · Ejder Yolu</p></div></div>`;
     stageShow(root.querySelector('.ts-slot'), S.hero, { skin: SKINS.find((x) => x.id === h.skin), wing: WINGS.find((x) => x.id === h.wing), special: G.specialDef(h.equip.weapon) });
   };
   render();

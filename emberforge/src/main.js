@@ -50,6 +50,13 @@ const ui = document.getElementById('ui');
 ui.innerHTML = `<div class="loading"><h1>EJDER YOLU</h1><p class="sub">DRAGON ROAD</p><div class="bar xp big"><i style="width:4%"></i></div><p>${t('loading')}</p></div>`;
 const bar = ui.querySelector('.bar i');
 document.addEventListener('gesturestart', (e) => e.preventDefault());
+// iOS: after the keyboard (player name) or a viewport change the document can stay scrolled by a few
+// dozen px. The fixed UI is still drawn in place but taps land that far off — the top looks dead.
+const unscroll = () => { if (window.scrollY || window.scrollX || document.documentElement.scrollTop || document.body.scrollTop || (window.visualViewport && visualViewport.offsetTop > 0.5)) { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } };
+addEventListener('scroll', unscroll, { passive: true });
+document.addEventListener('focusout', () => setTimeout(unscroll, 60));
+if (window.visualViewport) { visualViewport.addEventListener('scroll', unscroll); visualViewport.addEventListener('resize', () => setTimeout(unscroll, 60)); }
+setInterval(unscroll, 1000);
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('pointerdown', () => { unlock(); if (S.music) playMusic('neon'); }, { passive: true });
 setMusic(S.music); setSfx(S.sfx);

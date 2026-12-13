@@ -9,6 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCharacter, CLIPS, prop, fox, foxSkin, addRim } from './assets.js';
 import { createAnimal } from 'procedural-animals';
 import { NavGrid } from './nav.js';
+import { addClassGear } from './classgear.js';
 import { dressCharacter, PAT_TIME, wingMeshes, placeWing, flapWings } from './cosmetics.js';
 import { HEROES, REGIONS, MOB_GEAR, PETS, CHARMS, ELEMENT_COLORS, SKINS, SERIES, WINGS, UNIQUES, RARITIES, heroLook } from './data.js';
 import { ICON, gearIcon } from './icons.js';
@@ -657,6 +658,7 @@ export class World {
     const wingDef = WINGS.find((x) => x.id === h.wing && x.id !== 'none');
     const stage = G.evolutionStage();
     dressCharacter(obj, skin && skin.id !== 'default' ? skin : null);
+    obj.userData.classAnim = addClassGear(obj, d);
     // evolution adornments
     const adorn = new THREE.Group();
     obj.add(adorn);
@@ -677,7 +679,7 @@ export class World {
       const wingTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 128, 256); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(10, 240); g.bezierCurveTo(0, 120, 40, 20, 125, 5); g.bezierCurveTo(90, 80, 110, 160, 10, 240); g.fill(); for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.moveTo(14, 236); g.quadraticCurveTo(40 + i * 12, 120, 110 - i * 12, 20 + i * 30); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
       for (const sx of [-1, 1]) {
         const wing = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.5), new THREE.MeshBasicMaterial({ map: wingTex, color: col.clone().lerp(new THREE.Color('#ffffff'), 0.35), transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }));
-        placeWing(wing, sx, HEROES[G.st().hero]?.kit === 'mage'); wing.geometry.translate(0.7, 1.0, 0);
+        placeWing(wing, sx, HEROES[G.st().hero]?.model === 'Mage'); wing.geometry.translate(0.7, 1.0, 0);
         chest.add(wing); (adorn.userData.wings ||= []).push(wing);
       }
     }
@@ -689,7 +691,7 @@ export class World {
       crown.rotation.x = Math.PI / 2; crown.position.set(0, 1.05, 0); crown.rotation.set(0, 0, 0); crown.position.set(0, 0.95, 0);
       head.add(crown);
     }
-    if (wingDef && chest) wingMeshes(chest, wingDef, (adorn.userData.wings ||= []), HEROES[G.st().hero]?.kit === 'mage');
+    if (wingDef && chest) wingMeshes(chest, wingDef, (adorn.userData.wings ||= []), HEROES[G.st().hero]?.model === 'Mage');
     // skin aura: a few glowing motes around the hero
     if (skin && skin.aura) {
       const motes = [];
@@ -1458,6 +1460,7 @@ export class World {
     h.actor.update(dt);
     if (h.adorn.userData.aura) h.adorn.userData.aura.rotation.z += dt * 0.8;
     if (h.adorn.userData.wings) flapWings(h.adorn.userData.wings, this.t);
+    if (h.obj.userData.classAnim) h.obj.userData.classAnim(this.t);
     const ud = h.adorn.userData;
     if (ud.motes) {
       const k = ud.auraKind;

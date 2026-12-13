@@ -329,7 +329,16 @@ export function addRim(m, color, strength) {
     sh.uniforms.rimColor = m.userData.rimC; sh.uniforms.rimS = m.userData.rimS;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimS;')
       .replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n  outgoingLight += rimColor * rimF * rimS;\n#include <opaque_fragment>');
+    // grey, unsaturated texels of the outfit (armour plates, buckles, blades) become polished metal;
+    // the hair/beard column of the atlas is left alone
+    if (m.userData.sheen) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+#ifdef USE_MAP
+  { vec3 dc = diffuseColor.rgb; float mx = max(dc.r, max(dc.g, dc.b)), mn = min(dc.r, min(dc.g, dc.b)); float sat = (mx - mn) / max(mx, 1e-3);
+    float metal = (1.0 - smoothstep(0.08, 0.2, sat)) * smoothstep(0.06, 0.2, mx) * (1.0 - smoothstep(0.7, 0.9, mx));
+    if (vMapUv.x > 0.13 && vMapUv.x < 0.25 && vMapUv.y < 0.27) metal = 0.0;
+    metalnessFactor = mix(metalnessFactor, 0.85, metal); roughnessFactor = mix(roughnessFactor, 0.3, metal); }
+#endif`);
   };
-  m.customProgramCacheKey = () => 'rim' + (m.userData.pat || '');
+  m.customProgramCacheKey = () => 'rim' + (m.userData.pat || '') + (m.userData.sheen ? 's' : '');
   m.needsUpdate = true;
 }

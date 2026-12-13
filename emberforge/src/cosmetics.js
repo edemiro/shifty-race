@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildCharacter, CLIPS, addRim } from './assets.js';
 import { HEROES, SKINS, WINGS, SPECIALS, heroLook } from './data.js';
 import { TEX, initTex } from './vfx.js';
+import { addClassGear } from './classgear.js';
 import { wingTexture } from './world.js';
 
 export const PAT_TIME = { value: 0 };
@@ -50,6 +51,7 @@ export function dressCharacter(obj, skin) {
     if (skin && skin.tint) mat.color.set(skin.tint);
     if (skin && skin.glow) { mat.emissive = new THREE.Color(skin.glow); mat.emissiveIntensity = f ? 0.06 : 0.12; }
     if (f) { mat.metalness = f.metalness; mat.roughness = f.roughness; applyPattern(mat, f.pat, skin.glow || '#ffffff'); }
+    if (!f) mat.userData.sheen = true; // steel parts of the outfit catch the light
     addRim(mat, skin && skin.glow ? skin.glow : '#fff1d0', skin && skin.glow ? 0.6 : 0.32);
     mat.needsUpdate = true;
   }
@@ -108,9 +110,10 @@ export class Showcase {
     const variant = special ? special.variant : 0;
     const obj = buildCharacter(d.model, { ...heroLook(d), show: d.weapons[variant].main });
     dressCharacter(obj, skin && skin.id !== 'default' ? skin : null);
+    obj.userData.classAnim = addClassGear(obj, d);
     const chest = obj.getObjectByName('chest'), hand = obj.getObjectByName('handslotr') || obj.getObjectByName('handr');
     this.motes = [];
-    if (wing && wing.id !== 'none' && chest) this.wings = wingMeshes(chest, wing, [], d.kit === 'mage'); else this.wings = [];
+    if (wing && wing.id !== 'none' && chest) this.wings = wingMeshes(chest, wing, [], d.model === 'Mage'); else this.wings = [];
     if (special && hand) { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: special.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(1.6); gl.position.set(0, 0.55, 0); hand.add(gl); }
     if (skin && skin.aura) for (let i = 0; i < 16; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: skin.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.userData.ph = i * 0.39; sp.userData.r = 0.6 + (i % 3) * 0.2; obj.add(sp); this.motes.push(sp); }
     this.floor.material.color.set(skin && skin.glow ? skin.glow : special ? special.color : '#ffcf5a');
@@ -139,6 +142,7 @@ export class Showcase {
         if (this.sway) { this.swayT = (this.swayT || 0) + dt; this.obj.rotation.y = 0.3 + Math.sin(this.swayT * 0.55) * 0.75; } else this.obj.rotation.y += dt * this.spin;
         this.mixer.update(dt);
         flapWings(this.wings, t);
+        if (this.obj.userData.classAnim) this.obj.userData.classAnim(t);
         this.motes.forEach((sp) => { const a = t * 1.4 + sp.userData.ph; const y = (t * 0.5 + sp.userData.ph) % 2.4; sp.position.set(Math.cos(a) * sp.userData.r, y, Math.sin(a) * sp.userData.r); sp.material.opacity = Math.sin((y / 2.4) * Math.PI); sp.scale.setScalar(0.18); if (this.skin && this.skin.rainbow) sp.material.color.setHSL((t * 0.2 + sp.userData.ph) % 1, 0.9, 0.65); });
         if (this.skin && this.skin.rainbow) for (const m of this.obj.userData.meshes) if (m.material.emissive && !m.material.userData.face) { m.material.emissive.setHSL((t * 0.12) % 1, 0.9, 0.5); m.material.emissiveIntensity = 0.22; }
       }
