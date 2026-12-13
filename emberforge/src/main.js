@@ -1,3 +1,7 @@
+import '@fontsource/cinzel/latin-700.css';
+import '@fontsource/cinzel/latin-900.css';
+import '@fontsource/cinzel/latin-ext-700.css';
+import '@fontsource/cinzel/latin-ext-900.css';
 import './style.css';
 import * as THREE from 'three';
 import { loadAll } from './assets.js';

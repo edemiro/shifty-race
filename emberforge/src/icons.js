@@ -52,7 +52,7 @@ export function render3D() {
   ICON.pet = {};
   for (const p of Object.values(PETS)) {
     const { obj, clips } = fox();
-    obj.traverse((o) => { if (o.isMesh) { o.material.color.set(p.tint); o.material.emissive = new THREE.Color(p.emissive); o.material.emissiveIntensity = 0.12; } });
+    obj.traverse((o) => { if (o.isMesh) { if (p.id !== 'ember_fox') { o.material.map = null; o.material.needsUpdate = true; o.material.color.set(p.tint); } o.material.roughness = 0.6; o.material.emissive = new THREE.Color(p.emissive); o.material.emissiveIntensity = p.id === 'ember_fox' ? 0.05 : 0.14; } });
     obj.scale.setScalar(0.012); obj.rotation.y = 0.9;
     const m = new THREE.AnimationMixer(obj); m.clipAction(clips[0]).play(); m.update(0.3);
     ICON.pet[p.id] = shot(obj, new THREE.Vector3(0.2, 0.75, 2.2), new THREE.Vector3(0, 0.38, 0), 160);
